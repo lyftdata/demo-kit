@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Demo kit run receipt (demo-receipt/v1)",
+  "description": "receipt.json combines command.json, generator.json, flow.json, destination.json and checks.json from the run directory. Counts are read back from Product and from each destination; a missing readback fails the run.",
+  "type": "object",
+  "required": ["schema", "run_id", "command", "generator", "flow", "destination", "checks"],
+  "properties": {
+    "schema": {"const": "demo-receipt/v1"},
+    "run_id": {"type": "string"},
+    "command": {
+      "type": "object",
+      "required": ["scenario", "status", "status_label", "run_id", "product_version", "image_digest", "kit_revision", "licence", "started_sast", "ended_sast"],
+      "properties": {
+        "image_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "licence": {"type": "string", "description": "Edition the run used. A non-Community+ licence is labelled 'Community+ fit not proven'."}
+      }
+    },
+    "generator": {"type": "object", "required": ["event_count"]},
+    "pause_to_alert": {
+      "description": "cd4-public only. Present on every cd4-public receipt; not_implemented until the P2 pause beat lands.",
+      "type": "object", "required": ["status", "phase"],
+      "properties": {"status": {"enum": ["not_implemented", "passed", "failed"]}, "phase": {"type": "string"}}
+    },
+    "flow": {"type": "object", "required": ["deployment_id", "jobs", "source_count", "error_count"]},
+    "destination": {"type": "object"},
+    "checks": {
+      "type": "object",
+      "required": ["passed", "first_failure", "assertions"],
+      "properties": {
+        "passed": {"type": "boolean"},
+        "first_failure": {"type": ["string", "null"]},
+        "assertions": {"type": "array", "items": {"type": "object", "required": ["name", "passed"]}}
+      }
+    }
+  }
+}

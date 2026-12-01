@@ -1,0 +1,25 @@
+{
+  "schema": "demo-manifest/v1",
+  "id": "quickstart-local",
+  "version": 1,
+  "title": "Quickstart: observability cost control, local file store",
+  "status": "ready",
+  "status_label": "P1-ready",
+  "required_edition": "community-plus",
+  "community_clean": false,
+  "edition_note": "Workflows and the Catalog need a signed licence (Community+ or higher). The workflow's own steps are declarative.",
+  "workflow": {"ref": "quickstart-file-store-roundtrip@3", "owner": "catalog"},
+  "sources": [{"id": "sample-telemetry", "connector": "timer"}],
+  "destinations": [
+    {"id": "archive", "connector": "file", "path": "/tmp/lyftdata/first-proof/archived.jsonl"},
+    {"id": "retain", "connector": "file", "path": "/tmp/lyftdata/first-proof/retained.jsonl"}
+  ],
+  "catalog": ["workflow:quickstart-file-store-roundtrip@3", "blueprint:quickstart-sample-telemetry-source@1", "blueprint:quickstart-observability-decision@1"],
+  "datagen": {"kind": "workflow-timer", "interval": "30s", "min_events": 3},
+  "dependencies": [],
+  "assertions": [
+    "Product source output = archive rows + retain rows (this deployment)",
+    "archive rows + retain rows = new file-store rows for this run",
+    "every new file-store row carries the policy decision fields"
+  ]
+}

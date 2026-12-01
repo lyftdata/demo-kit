@@ -1,0 +1,4 @@
+# Parquet readback of the object-store archive (pyarrow has built-in S3 support).
+pyarrow==18.1.0 \
+    --hash=sha256:c52f81aa6f6575058d8e2c782bf79d4f9fdc89887f16825ec3a66607a5dd8e30 \
+    --hash=sha256:d4b3d2a34780645bed6414e22dda55a92e0fcd1b8a637fba86800ad737057e33

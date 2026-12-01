@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+# LyftData Demo-in-a-Box control script. See README.md.
+set -euo pipefail
+
+root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+cd "$root"
+project=${COMPOSE_PROJECT_NAME:-lyftdata-demo-kit}
+files=(-f compose.yaml)
+licence_source=user
+if [ -f compose.local.yaml ]; then
+  files+=(-f compose.local.yaml)
+  licence_source=dev-local
+fi
+dc() { docker compose --project-directory "$root" -p "$project" "${files[@]}" "$@"; }
+# Base compose only: never merges compose.local.yaml, so reset cannot reach
+# anything an overlay declares.
+dc_base() { docker compose --project-directory "$root" -p "$project" -f compose.yaml "$@"; }
+# The only volumes reset may delete: exactly the volumes compose.yaml declares.
+KIT_VOLUMES=(cli-home file-store input-drop lyftdata-state mock-siem-data mock-webhook-data object-store-data run-receipts)
+tools() { dc run --rm -T -e KIT_LICENCE_SOURCE="$licence_source" kit-tools "$@"; }
+say() { printf '[kit] %s\n' "$*" >&2; }
+die() { say "$*"; exit 1; }
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ./kit <command>
+  up                       preflight, start the stack, sign in, import the Catalog bundle
+  activate [--file PATH]   activate a signed licence or Portal activation token
+                           (stdin by default; nothing is copied or printed)
+  run quickstart-local     deploy the imported Quickstart and write a receipt
+  run cd4-public [--count N] [--seed S]
+                           PREVIEW (conservation proven; pause-to-alert beat pending P2):
+                           deploy the PAN-OS reduction demo, feed eventgen, write a receipt
+  gate                     entitlement gate: create + apply every public manifest
+  status                   containers, licence edition and receipts
+  down                     stop everything; keeps state, archives and receipts
+  reset --yes              remove the base kit containers and the kit's own volumes;
+                           never touches anything compose.local.yaml adds
+EOF
+  exit 2
+}
+
+rand() { python3 -c 'import secrets; print(secrets.token_urlsafe(24))'; }
+
+ensure_local_files() {
+  umask 077
+  mkdir -p secrets
+  if [ ! -f secrets/admin-password ]; then
+    rand > secrets/admin-password
+  fi
+  if [ ! -f secrets/lyftdata.env ]; then
+    printf 'LYFTDATA_ADMIN_INIT_PASSWORD=%s\n' "$(cat secrets/admin-password)" > secrets/lyftdata.env
+  fi
+  if [ ! -f secrets/object-store.env ]; then
+    printf 'RUSTFS_ACCESS_KEY=%s\nRUSTFS_SECRET_KEY=%s\n' "kit$(rand | tr -dc 'a-z0-9' | head -c 12)" "$(rand)" > secrets/object-store.env
+  fi
+  chmod 600 secrets/admin-password secrets/lyftdata.env secrets/object-store.env
+  umask 022
+  [ -f .env ] || cp .env.example .env
+}
+
+eula() {
+  # shellcheck disable=SC1091
+  set -a; . ./.env; set +a
+  if [ "${LYFTDATA_LICENSE_EULA_ACCEPT:-}" = yes ]; then return; fi
+  say "LyftData requires acceptance of its End User Licence Agreement."
+  say "Read it with: docker run --rm $(image) server license eula"
+  if [ -t 0 ]; then
+    read -r -p "Type 'yes' to accept: " answer
+    [ "$answer" = yes ] || die "EULA not accepted; nothing started."
+    printf 'LYFTDATA_LICENSE_EULA_ACCEPT=yes\n' >> .env
+    export LYFTDATA_LICENSE_EULA_ACCEPT=yes
+  else
+    die "Set LYFTDATA_LICENSE_EULA_ACCEPT=yes in .env to accept the EULA."
+  fi
+}
+
+image() { sed -n 's/^x-lyftdata-image: &lyftdata-image //p' compose.yaml; }
+
+port_free() { ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+preflight() {
+  command -v docker >/dev/null || die "Docker is required."
+  docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required."
+  command -v python3 >/dev/null || die "python3 is required on the host for secret generation."
+  local free_kb
+  free_kb=$(df -Pk . | awk 'NR==2 {print $4}')
+  [ "$free_kb" -ge $((5 * 1024 * 1024)) ] || die "Less than 5 GiB free on this filesystem."
+  scripts/verify-catalog.sh
+  if [ "${KIT_OFFLINE:-0}" = 1 ]; then
+    say "KIT_OFFLINE=1: skipping the online image digest check."
+  else
+    scripts/verify-image-digest.sh
+  fi
+  if [ -z "$(dc ps -q lyftdata 2>/dev/null)" ]; then
+    # shellcheck disable=SC1091
+    set -a; . ./.env; set +a
+    for p in "${LYFTDATA_PORT:-3300}" "${MOCK_SIEM_PORT:-3381}" "${MOCK_WEBHOOK_PORT:-3382}" "${OBJECT_STORE_PORT:-3390}"; do
+      port_free "$p" || die "Port 127.0.0.1:$p is in use. Change it in .env."
+    done
+  fi
+}
+
+login() {
+  dc run --rm -T cli-login < secrets/admin-password >/dev/null 2>&1 \
+    || die "CLI sign-in failed. Check: ./kit status"
+}
+
+licensed() { tools licence --quiet; }
+
+catalog_import() {
+  local out
+  out=$(dc run --rm -T catalog-init 2>/dev/null) || die "Catalog import failed."
+  printf '%s\n' "$out" | sed -n '/^{/,$p' | tools bootstrap-receipt
+  [ "$licence_source" = dev-local ] || return 0
+  # Local development only: extra Catalog bundles named in compose.local.yaml
+  # (for parts that are not publicly downloadable yet). Never shipped.
+  local bundle
+  sed -n 's/^x-kit-dev-catalog-bundle[0-9]*: //p' compose.local.yaml | while read -r bundle; do
+    [ -r "$bundle" ] || die "Dev Catalog bundle is not readable: $bundle"
+    dc run --rm -T -v "$bundle:/kit/dev/bundle.json:ro" --entrypoint lyftdata catalog-init \
+      deployments catalog import --file /kit/dev/bundle.json --json >/dev/null 2>&1 \
+      || die "Dev Catalog bundle import failed: $bundle"
+    say "Dev-only Catalog bundle imported: $(basename "$bundle")"
+  done
+}
+
+cmd_up() {
+  ensure_local_files
+  eula
+  preflight
+  dc build --quiet kit-tools mock-siem
+  dc up -d lyftdata mock-siem mock-webhook object-store
+  dc run --rm -T kit-wait >/dev/null || die "LyftData did not become live."
+  login
+  if licensed; then
+    catalog_import
+    say "Ready: http://127.0.0.1:${LYFTDATA_PORT:-3300} (user admin, password in secrets/admin-password)"
+  else
+    say "LyftData is up. Workflows and the Catalog need a signed licence:"
+    say "activate the free self-serve Community+ licence with ./kit activate"
+  fi
+}
+
+cmd_activate() {
+  ensure_local_files
+  login
+  if [ "${1:-}" = --file ]; then
+    [ -r "${2:-}" ] || die "Licence file is not readable."
+    dc run --rm -T licence-activate < "$2" >/dev/null 2>&1 || die "Activation failed."
+  elif [ "$licence_source" = dev-local ]; then
+    local dev
+    dev=$(sed -n 's/^x-kit-dev-licence: //p' compose.local.yaml)
+    [ -r "$dev" ] || die "compose.local.yaml names no readable x-kit-dev-licence."
+    dc run --rm -T licence-activate < "$dev" >/dev/null 2>&1 || die "Activation failed."
+  else
+    [ -t 0 ] && say "Paste the licence JWT or Portal activation token, then press Ctrl-D:"
+    dc run --rm -T licence-activate >/dev/null 2>&1 || die "Activation failed."
+  fi
+  licensed || die "The server still reports no signed licence."
+  catalog_import
+}
+
+manifest_status() {
+  python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["status_label"])' "manifests/$1.json"
+}
+
+cmd_reset() {
+  [ "${1:-}" = --yes ] || die "reset removes this kit's volumes (state, archive, receipts). Re-run: ./kit reset --yes"
+  local declared allowed name rc=0
+  declared=$(dc_base --profile tools config --volumes | sort | tr '\n' ' ')
+  allowed=$(printf '%s\n' "${KIT_VOLUMES[@]}" | sort | tr '\n' ' ')
+  [ "$declared" = "$allowed" ] || die "compose.yaml volumes ($declared) differ from the reset allowlist ($allowed); fix kit first."
+  # No --volumes and no --remove-orphans: overlay services and their volumes are left alone.
+  dc_base --profile tools down || rc=$?
+  [ "$rc" = 0 ] || say "compose down reported an error (an overlay container may still use the network); continuing."
+  for name in "${KIT_VOLUMES[@]}"; do
+    name="${project}_$name"
+    docker volume inspect "$name" >/dev/null 2>&1 || continue
+    docker volume rm "$name" >/dev/null || die "Could not remove $name (still in use?). Nothing else was removed after it."
+    say "removed volume $name"
+  done
+}
+
+cmd_run() {
+  local manifest=${1:-}
+  shift || true
+  [ -f "manifests/$manifest.json" ] || die "Unknown manifest: $manifest"
+  login
+  licensed || die "Activate a licence first: ./kit activate"
+  case "$manifest" in
+    quickstart-local)
+      tools run quickstart-local "$@"
+      ;;
+    cd4-public)
+      say "cd4-public is a $(manifest_status cd4-public)"
+      local run_id
+      run_id=$(tools prepare cd4-public "$@")
+      dc run --rm -T eventgen --run-id "$run_id" --manifest /kit/repo/manifests/cd4-public.json "$@" \
+        || die "Eventgen did not run; no data was sent. See EVENTGEN.md."
+      tools readback cd4-public --run-id "$run_id"
+      ;;
+    *) die "No runner for $manifest" ;;
+  esac
+}
+
+case "${1:-}" in
+  up) cmd_up ;;
+  activate) shift; cmd_activate "$@" ;;
+  run) shift; cmd_run "$@" ;;
+  gate) login; tools gate ;;
+  status) dc ps; if [ -n "$(dc ps -q lyftdata 2>/dev/null)" ]; then tools status; fi ;;
+  down) dc --profile tools down --remove-orphans ;;
+  reset) shift; cmd_reset "$@" ;;
+  *) usage ;;
+esac

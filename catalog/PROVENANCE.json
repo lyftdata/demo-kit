@@ -1,0 +1,24 @@
+{
+  "bundle_id": "catalog-v3-first-proof-9c998d4968f15e9a711f02450eb792bc9156c739e7f8884e641532ed289cb13b",
+  "file_sha256": "7fdc30b9c594094b5f9c97ca100d764579f93084baa762ec1a4fdeefb4ad62eb",
+  "bundle_schema_version": 1,
+  "source": {
+    "repository": "lyftdata/catalog",
+    "revision": "c5ea1acd67f2de88e39eba36ca564b13489aa098",
+    "cohort": "v3-first-proof",
+    "build_command": "cargo xtask verify-cohort --cohort v3-first-proof && cargo xtask build-bundle --cohort v3-first-proof --out <file>"
+  },
+  "compat": {
+    "min_server_semver": "3.0.0"
+  },
+  "items": [
+    "blueprints:quickstart-observability-decision@1",
+    "blueprints:quickstart-sample-telemetry-source@1",
+    "workflows:quickstart-file-store-roundtrip@3"
+  ],
+  "public_review": "Reviewed 2026-12-01: quickstart content only (local timer source, routing decision, builtin-log file-store sinks); no credentials, partner, customer or internal names; default file paths are container-local /tmp paths.",
+  "notes": [
+    "bundle_id is content-addressed and stable across rebuilds of the same source; the file SHA-256 changes per build because generated_at_ns is embedded, so the shipped file is pinned by its own SHA-256.",
+    "A local --file import does not verify a Portal signature (spec section 9 item 2)."
+  ]
+}

@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+compose.local.yaml
+secrets/
+run/*
+!run/.gitkeep
+__pycache__/
+*.pyc
+
+local/

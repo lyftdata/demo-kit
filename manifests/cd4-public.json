@@ -1,0 +1,37 @@
+{
+  "schema": "demo-manifest/v1",
+  "id": "cd4-public",
+  "version": 1,
+  "title": "Firewall telemetry: OCSF, accountable reduction, generic SIEM and object archive",
+  "status": "preview",
+  "status_label": "preview: conservation proven; pause-to-alert beat pending P2",
+  "required_edition": "community-plus",
+  "community_clean": false,
+  "edition_note": "Community+: JavaScript Catalog steps, a Lua let in the protected guard, and the s3 archive output.",
+  "workflow": {"ref": "kit-cd4-public@1", "owner": "kit"},
+  "sources": [{"id": "panos-file-drop", "connector": "files", "path": "/kit/input/cd4-public/*.jsonl"}],
+  "destinations": [
+    {"id": "mock-siem", "connector": "http-post", "url": "http://mock-siem:8080/ingest"},
+    {"id": "object-archive", "connector": "s3", "format": "parquet", "bucket": "kit-archive", "prefix": "cd4-public/"},
+    {"id": "filtered-accounting", "connector": "file", "path": "/tmp/kit/cd4-public/filtered.jsonl"}
+  ],
+  "catalog": [
+    "blueprint:security-siem-panos-replay-source@2",
+    "blueprint:security-siem-panos-normalize@2",
+    "blueprint:security-siem-topology-enrich@1",
+    "blueprint:security-siem-reduction-classify@2"
+  ],
+  "datagen": {"kind": "eventgen", "generator": "palo-alto", "scenario": "incident", "count": 84, "seed": 7, "min_events": 84},
+  "dependencies": [
+    "Security Catalog parts (security-siem-* above) are not yet publicly downloadable (Portal R1). Local development imports them from a Catalog checkout; they are not in this repository.",
+    "Product eventgen is not shipped in the Product image or a public download (EVENTGEN.md). Without it this manifest does not run.",
+    "The pause-to-alert beat needs Product eventgen --pause, which is post-3.0.0 (P2). Receipts record pause_to_alert as not_implemented."
+  ],
+  "assertions": [
+    "generated = retained + filtered",
+    "archive rows = generated, with exact run event-id set equality",
+    "mock SIEM rows = retained, with exact run event-id set equality",
+    "filtered-accounting rows = filtered, with exact run event-id set equality",
+    "retained and filtered id sets are disjoint and their union is the generated set"
+  ]
+}

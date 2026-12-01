@@ -1,0 +1,130 @@
+# LyftData Demo-in-a-Box: single-host base.
+# Every image is pinned by digest; PINS.md records how each one was verified.
+# Use ./kit rather than plain `docker compose up`: the one-shot helpers are in
+# the `tools` profile and take the admin password or licence on stdin.
+name: lyftdata-demo-kit
+
+x-lyftdata-image: &lyftdata-image ghcr.io/lyftdata/dist:v3.0.0-eap.5@sha256:92f9d2f592b76a3f9e97c9cd24f4d4ce43a8cde781c4682e9dd80c32b030926f
+
+x-cli: &cli
+  image: *lyftdata-image
+  profiles: [tools]
+  environment:
+    LYFTDATA_URL: http://lyftdata:3000
+    LYFTDATA_LICENSE_EULA_ACCEPT: ${LYFTDATA_LICENSE_EULA_ACCEPT:-}
+  volumes:
+    - cli-home:/home/nonroot
+    - ./catalog:/kit/catalog:ro
+  restart: "no"
+
+services:
+  lyftdata:
+    image: *lyftdata-image
+    ports:
+      - "127.0.0.1:${LYFTDATA_PORT:-3300}:3000"
+    environment:
+      LYFTDATA_LICENSE_EULA_ACCEPT: ${LYFTDATA_LICENSE_EULA_ACCEPT:?run ./kit up, which records your EULA acceptance}
+    env_file:
+      - ./secrets/lyftdata.env
+    volumes:
+      - lyftdata-state:/data
+      # builtin-log (file-store) destinations write under /tmp in the
+      # container. A named volume keeps them for receipts across ./kit down.
+      - file-store:/tmp
+      - input-drop:/kit/input:ro
+    # Distroless image: no shell and no curl. kit-wait polls from outside.
+
+  kit-wait:
+    image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+    profiles: [tools]
+    command: ["curl", "-fsS", "--retry", "90", "--retry-delay", "2", "--retry-all-errors", "--max-time", "5", "http://lyftdata:3000/api/liveness"]
+    restart: "no"
+
+  # One-shot CLI helpers on the same pinned Product image (exec form).
+  cli-login:
+    <<: *cli
+    command: ["auth", "login", "admin", "--password-stdin"]
+
+  licence-activate:
+    <<: *cli
+    command: ["server", "license", "activate", "--license", "-"]
+
+  catalog-init:
+    <<: *cli
+    command: ["deployments", "catalog", "import", "--file", "/kit/catalog/demo-bundle.json", "--json"]
+
+  # Kit runner: deploys manifests, reads destinations back, writes receipts
+  # and runs the entitlement gate. It talks to Product only over its HTTP API.
+  kit-tools:
+    build: ./services/kit-tools
+    image: lyftdata-demo-kit/kit-tools:local
+    profiles: [tools]
+    environment:
+      LYFTDATA_URL: http://lyftdata:3000
+      KIT_IMAGE_DIGEST: sha256:92f9d2f592b76a3f9e97c9cd24f4d4ce43a8cde781c4682e9dd80c32b030926f
+      TZ: Africa/Johannesburg
+    volumes:
+      - ./:/kit/repo:ro
+      - ./secrets:/kit/secrets:ro
+      - run-receipts:/kit/run
+      - input-drop:/kit/input
+      - file-store:/kit/file-store:ro
+      - mock-siem-data:/kit/mock-siem:ro
+    entrypoint: ["python", "-I", "/kit/repo/tools/kit.py"]
+    restart: "no"
+
+  # Eventgen sidecar: the tools image running Product eventgen. The eventgen
+  # binary is not in this repository or in the Product image. You mount it
+  # (compose.local.yaml) and list its SHA-256 in local/eventgen-allowlist.json
+  # (EVENTGEN.md); without both, no data is sent.
+  eventgen:
+    image: lyftdata-demo-kit/kit-tools:local
+    profiles: [tools]
+    environment:
+      EVENTGEN_BIN: /kit/bin/lyftdemo
+      EVENTGEN_ALLOWLIST: /kit/repo/local/eventgen-allowlist.json
+      TZ: Africa/Johannesburg
+    volumes:
+      - ./:/kit/repo:ro
+      - input-drop:/kit/input
+      - run-receipts:/kit/run
+    entrypoint: ["python", "-I", "/kit/repo/tools/eventgen_feed.py"]
+    restart: "no"
+
+  mock-siem:
+    build: ./services/mock-http
+    image: lyftdata-demo-kit/mock-http:local
+    command: ["--name", "mock-siem", "--port", "8080"]
+    ports:
+      - "127.0.0.1:${MOCK_SIEM_PORT:-3381}:8080"
+    volumes:
+      - mock-siem-data:/data
+
+  mock-webhook:
+    image: lyftdata-demo-kit/mock-http:local
+    command: ["--name", "mock-webhook", "--port", "8080"]
+    depends_on: [mock-siem]
+    ports:
+      - "127.0.0.1:${MOCK_WEBHOOK_PORT:-3382}:8080"
+    volumes:
+      - mock-webhook-data:/data
+
+  object-store:
+    image: rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+    command: ["--address", ":9000", "/data"]
+    ports:
+      - "127.0.0.1:${OBJECT_STORE_PORT:-3390}:9000"
+    env_file:
+      - ./secrets/object-store.env
+    volumes:
+      - object-store-data:/data
+
+volumes:
+  lyftdata-state: {}
+  cli-home: {}
+  file-store: {}
+  input-drop: {}
+  run-receipts: {}
+  mock-siem-data: {}
+  mock-webhook-data: {}
+  object-store-data: {}

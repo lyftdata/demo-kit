@@ -5,7 +5,7 @@ its built-in Worker, a preloaded Catalog bundle, a generic mock SIEM, a mock
 webhook and a local S3-compatible object store. Everything binds to
 `127.0.0.1`. All demo data is synthetic.
 
-Status on `v3.0.0-eap.5` (P1 is not complete; see [Known limits](#known-limits)):
+Status on LyftData `v3.0.1` (GA; P1 is not complete; see [Known limits](#known-limits)):
 
 | Manifest | Status |
 |---|---|

@@ -4,7 +4,7 @@
 # the `tools` profile and take the admin password or licence on stdin.
 name: lyftdata-demo-kit
 
-x-lyftdata-image: &lyftdata-image ghcr.io/lyftdata/dist:v3.0.0-eap.5@sha256:92f9d2f592b76a3f9e97c9cd24f4d4ce43a8cde781c4682e9dd80c32b030926f
+x-lyftdata-image: &lyftdata-image ghcr.io/lyftdata/dist:v3.0.1@sha256:54401222bd259e53bb99457336c5aa5fb463407290547c37276a206b0d960b20
 
 x-cli: &cli
   image: *lyftdata-image
@@ -61,7 +61,7 @@ services:
     profiles: [tools]
     environment:
       LYFTDATA_URL: http://lyftdata:3000
-      KIT_IMAGE_DIGEST: sha256:92f9d2f592b76a3f9e97c9cd24f4d4ce43a8cde781c4682e9dd80c32b030926f
+      KIT_IMAGE_DIGEST: sha256:54401222bd259e53bb99457336c5aa5fb463407290547c37276a206b0d960b20
       TZ: Africa/Johannesburg
     volumes:
       - ./:/kit/repo:ro

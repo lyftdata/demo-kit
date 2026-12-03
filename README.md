@@ -117,6 +117,7 @@ a run under a Community+ licence proves Community+ fit.
 
 ## Repository layout
 
+- `LICENSE` — Apache License 2.0.
 - `compose.yaml` — services, all images pinned by digest.
 - `kit` — the control script.
 - `catalog/` — the Catalog bundle, its SHA-256 pin and provenance.
@@ -145,3 +146,10 @@ internal domain suffixes, token and key shapes and committed local-only files.
 It decodes JSON and Unicode escapes, percent-encoding, HTML entities, escaped
 slashes and base64, and joins adjacent string literals, before matching. Run it
 before every commit and before any push.
+
+## Licence
+
+This repository is licensed under the [Apache License 2.0](LICENSE). The
+LyftData Server image it pulls is not part of this repository; it is licensed
+separately under the LyftData End User Licence Agreement, which `./kit up`
+asks you to accept.

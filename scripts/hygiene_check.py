@@ -195,8 +195,6 @@ def path_findings(where, path):
     name = parts[-1] if parts else path
     if "__pycache__" in parts or name.endswith(".pyc"):
         return [f"{where}: compiled Python must not be committed"]
-    if name == "LICENSE" or name.startswith("LICENSE."):
-        return [f"{where}: licence file is a pending decision; do not add it"]
     if (name == ".env" or (name.startswith(".env.") and name != ".env.example") or name == "compose.local.yaml"
             or parts[0] in ("secrets", "local") or (parts[0] == "run" and path != "run/.gitkeep")):
         return [f"{where}: local-only file must never be committed"]

@@ -118,6 +118,9 @@ licensed() { tools licence --quiet; }
 
 catalog_import() {
   local out
+  # The CLI container runs as a non-root user: a restrictive umask at clone
+  # time leaves the bundles unreadable to it.
+  chmod a+r catalog/*.json
   out=$(dc run --rm -T catalog-init 2>/dev/null) || die "Catalog import failed."
   printf '%s\n' "$out" | sed -n '/^{/,$p' | tools bootstrap-receipt
   [ "$licence_source" = dev-local ] || return 0

@@ -6,7 +6,7 @@
 #  3. The registry resolves <tag> to the same index digest.
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-release_url=${KIT_RELEASE_URL:-https://downloads.lyftdata.com/release/v3.0.1/RELEASE.json}
+release_url=${KIT_RELEASE_URL:-https://downloads.lyftdata.com/release/v3.0.2/RELEASE.json}
 ref=$(sed -n 's/^x-lyftdata-image: &lyftdata-image //p' "$root/compose.yaml")
 repo_tag=${ref%@*}
 pinned=${ref##*@}

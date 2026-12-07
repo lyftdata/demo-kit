@@ -10,7 +10,7 @@ It starts with **no sign-up, licence or credentials** (anonymous Community
 Edition). The free self-serve **Community+** licence adds Workflows and the
 Catalog for the larger demos.
 
-Status on LyftData `v3.0.1` (GA; see [Known limits](#known-limits)):
+Status on LyftData `v3.0.2` (GA; see [Known limits](#known-limits)):
 
 | Manifest | Edition | Status |
 |---|---|---|

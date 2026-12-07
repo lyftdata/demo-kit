@@ -23,4 +23,4 @@ time, so the shipped file is pinned by `demo-bundle.json.sha256`.
 `scripts/verify-catalog.sh` checks both.
 
 The security parts used by `cd4-public` are not in this bundle; they join
-when they are publicly downloadable.
+once a licence decision allows redistributing them.

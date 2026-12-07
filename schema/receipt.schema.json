@@ -17,9 +17,9 @@
     },
     "generator": {"type": "object", "required": ["event_count"]},
     "pause_to_alert": {
-      "description": "cd4-public only. Present on every cd4-public receipt; not_implemented until the P2 pause beat lands.",
-      "type": "object", "required": ["status", "phase"],
-      "properties": {"status": {"enum": ["not_implemented", "passed", "failed"]}, "phase": {"type": "string"}}
+      "description": "cd4-public only: the feed-silence beat. One feed is paused until the silence monitor's alert for it reaches the mock webhook (proven), or the alert does not come or the live feed also alerts (failed).",
+      "type": "object", "required": ["status", "paused_feed", "live_feed", "silence_after", "paused_at_sast", "pause_to_alert_seconds", "alert"],
+      "properties": {"status": {"enum": ["proven", "failed"]}, "pause_to_alert_seconds": {"type": ["number", "null"]}}
     },
     "flow": {"type": "object", "required": ["deployment_id", "jobs", "source_count", "error_count"]},
     "destination": {"type": "object"},

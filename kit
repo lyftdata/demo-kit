@@ -24,13 +24,21 @@ die() { say "$*"; exit 1; }
 usage() {
   cat >&2 <<'EOF'
 usage: ./kit <command>
-  up                       preflight, start the stack, sign in, import the Catalog bundle
+  up                       preflight, start the stack, sign in; imports the Catalog
+                           bundle only when a signed licence is active
   activate [--file PATH]   activate a signed licence or Portal activation token
-                           (stdin by default; nothing is copied or printed)
+                           (stdin by default; nothing is copied or printed), then
+                           import the Catalog bundle
+  mcp [--write]            LyftData MCP server on stdio for a local agent;
+                           read_only unless --write (--max-tool-tier write)
+  run agent-harness [--verify]
+                           anonymous Community: stage the drifted fixture and the
+                           starter Job; --verify reads the mock SIEM back
   run quickstart-local     deploy the imported Quickstart and write a receipt
   run cd4-public [--count N] [--seed S]
-                           PREVIEW (conservation proven; pause-to-alert beat pending P2):
-                           deploy the PAN-OS reduction demo, feed eventgen, write a receipt
+                           deploy the firewall reduction demo, publish the synthetic
+                           PAN-OS feed (pausing one firewall for the silence alert),
+                           read every destination back, write a receipt
   gate                     entitlement gate: create + apply every public manifest
   status                   containers, licence edition and receipts
   down                     stop everything; keeps state, archives and receipts
@@ -137,8 +145,11 @@ cmd_up() {
     catalog_import
     say "Ready: http://127.0.0.1:${LYFTDATA_PORT:-3300} (user admin, password in secrets/admin-password)"
   else
-    say "LyftData is up. Workflows and the Catalog need a signed licence:"
-    say "activate the free self-serve Community+ licence with ./kit activate"
+    say "Ready: http://127.0.0.1:${LYFTDATA_PORT:-3300} (user admin, password in secrets/admin-password)"
+    say "Edition: Community (anonymous, no licence): standalone Jobs, Run & Trace, Secrets, the built-in"
+    say "Worker and MCP. Try: ./kit run agent-harness, then connect an agent with ./kit mcp."
+    say "Catalog import deferred: Workflows, the Deployment Manager, the Catalog and the Credentials"
+    say "Manager need a signed licence. ./kit activate (free self-serve Community+) imports the bundle."
   fi
 }
 
@@ -159,6 +170,23 @@ cmd_activate() {
   fi
   licensed || die "The server still reports no signed licence."
   catalog_import
+}
+
+cmd_mcp() {
+  local tier=read_only
+  case "${1:-}" in
+    "") ;;
+    --write) tier=write ;;
+    --max-tool-tier)
+      case "${2:-}" in read_only|write) tier=$2 ;; *) die "./kit mcp allows read_only or write." ;; esac ;;
+    *) die "usage: ./kit mcp [--write]" ;;
+  esac
+  [ -n "$(dc ps -q lyftdata 2>/dev/null)" ] || die "LyftData is not running. Run ./kit up first."
+  login
+  say "LyftData MCP (stdio), max tool tier: $tier"
+  # stdout is the MCP protocol stream: everything else goes to stderr.
+  exec docker compose --project-directory "$root" -p "$project" "${files[@]}" run --rm -T --quiet-pull mcp \
+    run mcp --stdio --max-tool-tier "$tier"
 }
 
 manifest_status() {
@@ -187,7 +215,12 @@ cmd_run() {
   shift || true
   [ -f "manifests/$manifest.json" ] || die "Unknown manifest: $manifest"
   login
-  licensed || die "Activate a licence first: ./kit activate"
+  if [ "$manifest" = agent-harness ]; then
+    # Anonymous Community is enough: a standalone Job, Run & Trace and MCP.
+    tools agent-harness "$@"
+    return
+  fi
+  licensed || die "$manifest needs a signed licence (Workflows and the Catalog): ./kit activate"
   case "$manifest" in
     quickstart-local)
       tools run quickstart-local "$@"
@@ -195,9 +228,8 @@ cmd_run() {
     cd4-public)
       say "cd4-public is a $(manifest_status cd4-public)"
       local run_id
-      run_id=$(tools prepare cd4-public "$@")
-      dc run --rm -T eventgen --run-id "$run_id" --manifest /kit/repo/manifests/cd4-public.json "$@" \
-        || die "Eventgen did not run; no data was sent. See EVENTGEN.md."
+      run_id=$(tools prepare cd4-public)
+      tools feed cd4-public --run-id "$run_id" "$@" || die "The synthetic feed failed; see run/$run_id/."
       tools readback cd4-public --run-id "$run_id"
       ;;
     *) die "No runner for $manifest" ;;
@@ -208,6 +240,7 @@ case "${1:-}" in
   up) cmd_up ;;
   activate) shift; cmd_activate "$@" ;;
   run) shift; cmd_run "$@" ;;
+  mcp) shift; cmd_mcp "$@" ;;
   gate) login; tools gate ;;
   status) dc ps; if [ -n "$(dc ps -q lyftdata 2>/dev/null)" ]; then tools status; fi ;;
   down) dc --profile tools down --remove-orphans ;;

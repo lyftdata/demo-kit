@@ -1,4 +1,5 @@
 """./kit run: deploy a manifest, read every destination back, write the receipt."""
+import hashlib
 import json
 import os
 import pathlib
@@ -11,6 +12,7 @@ from datetime import datetime
 
 import cd4_public
 import deploy
+import panos_synth
 import receipts
 from kitapi import SAST, Api, now_sast
 
@@ -18,6 +20,7 @@ REPO = pathlib.Path("/kit/repo")
 FILE_STORE = pathlib.Path("/kit/file-store")   # the Product container's /tmp
 INPUT = pathlib.Path("/kit/input")
 MOCK_SIEM = "http://mock-siem:8080"
+MOCK_WEBHOOK = "http://mock-webhook:8080"
 
 
 def manifest(name):
@@ -127,7 +130,7 @@ def cmd_run_quickstart(args):
     ]
     generator = {"kind": "workflow timer source (quickstart-sample-telemetry-source@1)",
                  "interval": m["datagen"]["interval"], "event_count": source["output_events"],
-                 "note": "Timer events are produced inside Product; eventgen is not used for this manifest."}
+                 "note": "Timer events are produced inside Product by the Catalog source."}
     ok = receipts.write(run_id, command, generator, flow, destination, checks, [
         f"Source {source['output_events']} = archive {landed['archive']} + retain {landed['retain']} "
         f"(Product sinks: archive {archive['output_events']}, retain {retain['output_events']})",
@@ -164,7 +167,7 @@ def cmd_prepare_cd4(_args):
     missing = cd4_public.missing_catalog_parts(api)
     if missing:
         raise SystemExit("[kit] cd4-public needs Catalog parts that are not imported: " + ", ".join(missing) +
-                         ". They are not publicly downloadable yet (Portal R1); see manifests/cd4-public.json.")
+                         ". They are not in this repository yet (a licence decision is pending); see manifests/cd4-public.json.")
     access, secret = _object_store_keys()
     cd4_public.ensure_secret(api, "archive_access_key", access)
     cd4_public.ensure_secret(api, "archive_secret_key", secret)
@@ -179,11 +182,104 @@ def cmd_prepare_cd4(_args):
     deploy.wait_ready(api, dep_id)
     run_id = "cd4-public-" + datetime.now(SAST).strftime("%Y%m%dT%H%M%S")
     state = {"run_id": run_id, "workflow": ref, "deployment_id": dep_id, "jobs": deploy.job_names(plan),
-             "started_epoch": started, "started_sast": now_sast(),
+             "started_epoch": started, "started_sast": now_sast(), "webhook_offset": len(_webhook_rows()),
              "connector_scope_admission": plan.get("connector_scope_admission")}
     (receipts.run_dir(run_id) / "deploy.json").write_text(json.dumps(state, indent=2) + "\n")
     log(f"{ref} deployed as deployment {dep_id}; run {run_id}")
     print(run_id)
+
+
+def _webhook_rows():
+    with urllib.request.urlopen(MOCK_WEBHOOK + "/readback", timeout=30) as resp:
+        return json.load(resp)["rows"]
+
+
+def _silence_alerts(offset):
+    return [r for r in _webhook_rows()[offset:] if r.get("kit_demo") == "cd4-public"
+            and (r.get("alert") or {}).get("kind") == "silent-feed"]
+
+
+def _publish(run_id, batch_no, rows):
+    """Atomically publish one batch file; the source glob only matches *.jsonl."""
+    drop = INPUT / "cd4-public"
+    part = drop / f".{run_id}-{batch_no:03d}.jsonl.part"
+    part.write_bytes(panos_synth.encode(e for _, _, e in rows))
+    os.chmod(part, 0o644)
+    part.rename(drop / f"{run_id}-{batch_no:03d}.jsonl")
+
+
+def cmd_feed_cd4(args):
+    """Generate the synthetic corpus and publish it; with the silence beat, pause one feed until its alert."""
+    m = manifest("cd4-public")
+    spec = m["datagen"]
+    count = spec["count"] if args.count is None else args.count
+    seed = spec["seed"] if args.seed is None else args.seed
+    if count < spec["min_events"]:
+        raise SystemExit(f"[kit] --count {count} is below the manifest minimum of {spec['min_events']}.")
+    path = receipts.run_dir(args.run_id)
+    state = json.loads((path / "deploy.json").read_text())
+    rows = panos_synth.corpus(count, seed)
+    before = panos_synth.summary(rows)
+    ids = []
+    for index, (_, _, event) in enumerate(rows):
+        event["event"]["generator_id"] = event["event"]["id"]
+        event["event"]["id"] = f"{args.run_id}-{index:04d}"
+        ids.append(event["event"]["id"])
+    published = panos_synth.encode(e for _, _, e in rows)
+    phase1, live_rest, paused_rest = panos_synth.plan(rows)
+    paused_feed, live_feed = paused_rest[0][0], live_rest[0][0]
+    batch = [0]
+
+    def publish(chunk):
+        batch[0] += 1
+        _publish(args.run_id, batch[0], chunk)
+
+    schedule = {"silence_after": cd4_public.SILENCE_AFTER, "paused_feed": paused_feed, "live_feed": live_feed}
+    log(f"publishing {len(phase1)} events from both feeds ({', '.join(panos_synth.FEEDS)})")
+    for i in range(0, len(phase1), 20):
+        publish(phase1[i:i + 20])
+        time.sleep(0.5)
+    schedule["paused_at_sast"], paused_epoch = now_sast(), time.time()
+    log(f"pausing feed {paused_feed}; {live_feed} keeps sending one event a second")
+    alert, alert_epoch, live_left = None, None, list(live_rest)
+    deadline = time.time() + args.alert_timeout
+    while time.time() < deadline:
+        if live_left:
+            publish([live_left.pop(0)])
+        found = [a for a in _silence_alerts(state["webhook_offset"]) if a["alert"].get("source") == paused_feed]
+        if found and alert is None:
+            alert, alert_epoch = found[0], time.time()
+            schedule["alert_observed_at_sast"] = now_sast()
+            log(f"silence alert for {paused_feed} at the mock webhook after {alert_epoch - paused_epoch:.1f}s")
+        if alert is not None and not live_left:
+            break
+        time.sleep(1)
+    if live_left:
+        publish(live_left)
+    schedule["live_feed_finished_sast"] = now_sast()
+    early = [a for a in _silence_alerts(state["webhook_offset"]) if a["alert"].get("source") == live_feed]
+    schedule["resumed_at_sast"] = now_sast()
+    log(f"resuming feed {paused_feed}: {len(paused_rest)} events")
+    for i in range(0, len(paused_rest), 20):
+        publish(paused_rest[i:i + 20])
+        time.sleep(0.5)
+    pause = {"status": "proven" if alert is not None and not early else "failed",
+             "paused_feed": paused_feed, "live_feed": live_feed, **schedule,
+             "pause_to_alert_seconds": round(alert_epoch - paused_epoch, 1) if alert else None,
+             "observation": "the kit polls the mock webhook readback once a second, so +/- 1 s",
+             "alert": alert, "live_feed_alerts_before_resume": early}
+    generator = {
+        "tool": "kit panos_synth (synthetic PAN-OS JSON, tools/panos_synth.py, Apache-2.0)",
+        "synthetic": True, "seed": seed, "requested_count": count, "event_count": len(rows),
+        "corpus_sha256": before["corpus_sha256"], "summary": before,
+        "published": {"batches": batch[0], "sha256": hashlib.sha256(published).hexdigest(),
+                      "bytes": len(published),
+                      "modification": "event.id set to <run_id>-<index>; the generator's id kept as event.generator_id"},
+        "event_ids": ids, "pause_to_alert": pause,
+    }
+    (path / "generator.json").write_text(json.dumps(generator, indent=2) + "\n")
+    log(f"published {len(rows)} synthetic events in {batch[0]} batches (seed {seed}, corpus sha256 "
+        f"{before['corpus_sha256'][:12]}); pause-to-alert: {pause['status']}")
 
 
 def _ids(rows, run_id):
@@ -235,7 +331,7 @@ def cmd_readback_cd4(args):
     api = Api()
     command = command_doc(api, "cd4-public", {
         "run_id": run_id, "workflow": state["workflow"], "deployment_id": state["deployment_id"],
-        "eventgen": {k: generator["eventgen_receipt"][k] for k in ("generator_kind", "scenario", "seed", "event_count")}})
+        "generator": {k: generator[k] for k in ("tool", "seed", "event_count", "corpus_sha256")}})
     command["started_sast"] = state["started_sast"]
     deadline = time.time() + args.timeout
     previous, snap = None, None
@@ -263,10 +359,10 @@ def cmd_readback_cd4(args):
     step = {s: deploy.by_step(counts, s) for s in ("source", "normalize", "classify", "retain", "nonretain",
                                                    "siem", "archive", "filtered_log")}
     generated = generator["event_count"]
-    counts_seen = {"requested": generator.get("requested_count"), "eventgen_reported": generator.get("reported_count"),
-                   "eventgen_receipt": generator["eventgen_receipt"].get("event_count"),
-                   "parsed": generator.get("parsed_count"), "event_ids": len(generator["event_ids"]),
-                   "unique_event_ids": len(expected), "generated": generated}
+    counts_seen = {"requested": generator.get("requested_count"), "generated": generated,
+                   "event_ids": len(generator["event_ids"]), "unique_event_ids": len(expected)}
+    expected_retained = generator["summary"]["expected_retained"]
+    pause = generator["pause_to_alert"]
     retained, filtered_n = len(siem), len(filtered)
     protected = sum(1 for r in siem if r.get("class_uid") == 2004)
     flow = {"deployment_id": state["deployment_id"], "jobs": counts,
@@ -286,8 +382,7 @@ def cmd_readback_cd4(args):
     }
     union = sets["siem"] | sets["filtered"]
     checks = [
-        receipts.check("eventgen requested = reported = parsed = unique event ids",
-                       len(set(counts_seen.values())) == 1, counts_seen),
+        receipts.check("requested = generated = unique event ids", len(set(counts_seen.values())) == 1, counts_seen),
         receipts.check(f"generated meets the manifest minimum ({m['datagen']['min_events']})",
                        generated >= m["datagen"]["min_events"], [generated, m["datagen"]["min_events"]]),
         receipts.check("generated = retained + filtered", generated == retained + filtered_n,
@@ -308,14 +403,34 @@ def cmd_readback_cd4(args):
         receipts.check("Product sink outputs match the readbacks",
                        step["siem"]["output_events"] == retained and step["archive"]["output_events"] == len(archive)
                        and step["filtered_log"]["output_events"] == filtered_n, flow["destination_count"]),
+        receipts.check("mock SIEM rows = the generator's expected retained count (reduction classifier + guard)",
+                       retained == expected_retained, [retained, expected_retained]),
+        receipts.check("every mock SIEM row is OCSF 1.8.0 and keeps the original record in unmapped.source",
+                       bool(siem) and all((r.get("metadata") or {}).get("version") == "1.8.0"
+                                          and (r.get("unmapped") or {}).get("source") for r in siem), None),
+        receipts.check("every routed event carries a reduction reason code",
+                       all((r.get("reduction") or {}).get("reason_code") for r in siem + filtered), None),
         receipts.check("no job errors", flow["error_count"] == 0, flow["error_count"]),
+        receipts.check(f"pause-to-alert: the paused feed ({pause['paused_feed']}) alerted at the mock webhook, "
+                       f"and the live feed did not", pause["status"] == "proven",
+                       {"pause_to_alert_seconds": pause["pause_to_alert_seconds"],
+                        "live_feed_alerts_before_resume": len(pause["live_feed_alerts_before_resume"])}),
     ]
-    pause = {"pause_to_alert": {"status": "not_implemented", "phase": "P2",
-                                "reason": "needs Product eventgen --pause, which is post-3.0.0"}}
-    ok = receipts.write(run_id, command, generator, flow, destination, checks, [
+    reasons = {}
+    for r in siem + filtered:
+        code = (r.get("reduction") or {}).get("reason_code", "none")
+        reasons[code] = reasons.get(code, 0) + 1
+    destination["reason_codes"] = dict(sorted(reasons.items()))
+    destination["mock_webhook"] = {"silence_alert": pause["alert"]}
+    seconds = pause["pause_to_alert_seconds"]
+    ok = receipts.write(run_id, command, {k: v for k, v in generator.items() if k != "event_ids"}, flow,
+                        destination, checks, [
         f"{generated} generated = {retained} retained + {filtered_n} filtered; archive {len(archive)}; "
         f"mock SIEM {retained} ({protected} protected class 2004)",
-        "Pause-to-alert: not_implemented (phase P2); this receipt does not prove it."], extra=pause)
+        f"Reason codes: {', '.join(f'{k} {v}' for k, v in destination['reason_codes'].items())}",
+        f"Pause-to-alert: {pause['status']}: feed {pause['paused_feed']} paused {pause['paused_at_sast']}, "
+        f"silence alert at the mock webhook after {seconds} s (monitor threshold {pause['silence_after']})"],
+        extra={"pause_to_alert": pause})
     sys.exit(0 if ok else 1)
 
 
@@ -326,9 +441,14 @@ def add_run_commands(sub):
     p.set_defaults(fn=cmd_run_quickstart)
     p = sub.add_parser("prepare")
     p.add_argument("manifest", choices=["cd4-public"])
+    p.set_defaults(fn=cmd_prepare_cd4)
+    p = sub.add_parser("feed")
+    p.add_argument("manifest", choices=["cd4-public"])
+    p.add_argument("--run-id", required=True)
     p.add_argument("--count", type=int)
     p.add_argument("--seed", type=int)
-    p.set_defaults(fn=cmd_prepare_cd4)
+    p.add_argument("--alert-timeout", type=int, default=120)
+    p.set_defaults(fn=cmd_feed_cd4)
     p = sub.add_parser("readback")
     p.add_argument("manifest", choices=["cd4-public"])
     p.add_argument("--run-id", required=True)

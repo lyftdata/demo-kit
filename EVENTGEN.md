@@ -1,65 +1,60 @@
-# Eventgen in the kit
+# Synthetic data in the kit
 
-`cd4-public` uses Product **eventgen** for finite, deterministic, synthetic
-scenarios (`lyftdemo eventgen generate <windows|palo-alto> --scenario
-<baseline|incident> --count N --seed S --output FILE --json`). Eventgen writes
-JSONL locally and a receipt with the event count, category counts, byte
-count, SHA-256, seed and first/last timestamps. It does not ingest into
-Product.
+Every event the kit sends is **synthetic**, invented by code in this
+repository (Apache License 2.0) from a fixed seed. No real network, user,
+host or vendor log was used, and nothing is downloaded. The kit no longer
+uses or supports an external event generator; earlier versions needed
+Product eventgen, which is not publicly distributed.
 
-## Distribution: pending Product
+## `cd4-public`: synthetic PAN-OS JSON (`tools/panos_synth.py`)
 
-Eventgen is not distributed with this kit, in the `ghcr.io/lyftdata/dist`
-image or as a public release artefact yet. How it will be distributed (a
-`lyftdata` subcommand, a release artefact with a checksum in the release
-manifest, or a container image), for which platforms and from which release
-is an open question with LyftData Product. Until then this repository carries
-no eventgen binary and no eventgen digest.
+- **Deterministic.** The same `--seed` and `--count` give byte-identical JSONL;
+  the receipt records the corpus SHA-256 (`corpus_sha256`).
+  `tests/test_synthetic_data.py` pins the default corpus (240 events, seed 7).
+- **Shape.** ECS-style PAN-OS JSON, the shape the Catalog normaliser reads.
+  Addresses come from RFC 1918 and the RFC 5737 documentation ranges, and
+  every event carries `labels.synthetic: true`.
+- **Two feeds.** Events alternate between two synthetic firewalls,
+  `fw-edge-01` and `fw-dc-01`.
+- **Mix.** Chosen to exercise the reduction classifier, so some events are
+  retained and some are not:
 
-## Contract
+  | Kind | Share | Expected disposition |
+  |---|---:|---|
+  | Traffic allow | 45% | not retained (`routine_allowed_traffic`, aggregate candidate) |
+  | GlobalProtect latency | 10% | not retained (`routine_vpn_latency`) |
+  | Traffic deny or drop | 10% | retained (`policy_retain`) |
+  | GlobalProtect logon | 10% | retained (`policy_retain`) |
+  | URL | 10% | retained (`policy_retain`) |
+  | Threat | 10% | retained and protected (`protected_match`) |
+  | WildFire | 5% | retained and protected (`protected_match`) |
 
-The eventgen sidecar runs only with an eventgen binary **you supply**, verified
-against a SHA-256 **you supply in an untracked local file**:
+  The generator records its expected retained count, and the receipt checks
+  that the mock SIEM received exactly that many.
 
-1. **Binary.** Mount it into the `eventgen` service at `/kit/bin/lyftdemo`, or
-   mount it elsewhere and set `EVENTGEN_BIN` to that path. Do this in your own
-   `compose.local.yaml` (gitignored; `./kit` merges it automatically):
+### How a run publishes it
 
-   ```yaml
-   services:
-     eventgen:
-       volumes:
-         - /path/to/lyftdemo:/kit/bin/lyftdemo:ro
-   ```
+`./kit run cd4-public` (the `feed` step in `tools/runner.py`):
 
-2. **Allowlist.** List the binary's SHA-256 in `local/eventgen-allowlist.json`
-   in your checkout (the `local/` directory is gitignored). Set
-   `EVENTGEN_ALLOWLIST` to use another path inside the container.
-
-   ```json
-   {"binaries": [{"sha256": "<sha256 of your eventgen binary>"}]}
-   ```
-
-The sidecar refuses to run, and publishes nothing, when the binary is
-missing, the allowlist is missing or invalid, or the binary's SHA-256 is not
-listed. The kit never substitutes stand-in rows.
-
-## How the kit runs it
-
-The `eventgen` service is the kit-tools image running
-`tools/eventgen_feed.py`. It:
-
-1. checks the binary against your local allowlist;
-2. runs eventgen and checks the output's SHA-256 against eventgen's own
-   receipt;
-3. fails closed unless the parsed row count, eventgen's reported count and the
-   requested count are equal and meet the manifest's `datagen.min_events`
-   (`tests/test_eventgen_feed.py` proves this with a fake short output);
-4. sets each event's `event.id` to `<run-id>-<index>` (keeping eventgen's id
-   as `event.generator_id`) so readbacks can prove exact per-run set
+1. sets each event's `event.id` to `<run-id>-<index>` (keeping the generator's
+   id as `event.generator_id`) so readbacks can prove exact per-run set
    membership;
-5. publishes the corpus atomically to the file drop the workflow reads, and
-   records the counts and both SHA-256 values in `generator.json`.
+2. publishes half of each feed in small batch files, atomically (write a
+   `.part` file, then rename to `*.jsonl`), to the file drop the Workflow
+   watches;
+3. **silence beat:** pauses `fw-dc-01` while `fw-edge-01` keeps sending one
+   event a second, polls the mock webhook until the silence monitor's alert
+   for `fw-dc-01` arrives (or a timeout), and records the pause and alert
+   times;
+4. resumes `fw-dc-01` with the rest of its events.
 
-`--pause` (the pause-to-alert beat) is not available in eventgen for 3.0.0;
-`cd4-public` receipts record `pause_to_alert` as `not_implemented` (P2).
+Every event is published exactly once, so `generated = retained + filtered`
+holds for the whole run. `generator.json` records the seed, counts per kind
+and feed, both SHA-256 values and the `pause_to_alert` result.
+
+## `agent-harness`: synthetic request logs (`tools/agent_harness.py`)
+
+40 checkout-API request logs from a fixed seed: 20 in schema v1
+(`latency_ms`, a number) and 20 in schema v2 (`duration_ms`, a string), with
+12 requests over 500 ms at fixed positions. `./kit run agent-harness` writes
+it to `/kit/input/agent-harness/requests.jsonl` and records its SHA-256.

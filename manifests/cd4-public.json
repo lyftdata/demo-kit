@@ -1,37 +1,38 @@
 {
   "schema": "demo-manifest/v1",
   "id": "cd4-public",
-  "version": 1,
-  "title": "Firewall telemetry: OCSF, accountable reduction, generic SIEM and object archive",
+  "version": 2,
+  "title": "Firewall telemetry: OCSF, accountable reduction, generic SIEM, object archive and feed health",
   "status": "preview",
-  "status_label": "preview: conservation proven; pause-to-alert beat pending P2",
+  "status_label": "preview: conservation and pause-to-alert proven under an Enterprise evaluation; Community+ fit and the public security Catalog parts pending",
   "required_edition": "community-plus",
   "community_clean": false,
-  "edition_note": "Community+: JavaScript Catalog steps, a Lua let in the protected guard, and the s3 archive output.",
+  "edition_note": "Community+: a Workflow, JavaScript Catalog steps, a Lua let in the protected guard, and the s3 archive output.",
   "workflow": {"ref": "kit-cd4-public@1", "owner": "kit"},
-  "sources": [{"id": "panos-file-drop", "connector": "files", "path": "/kit/input/cd4-public/*.jsonl"}],
+  "sources": [{"id": "panos-file-feed", "connector": "files", "path": "/kit/input/cd4-public/*.jsonl"}],
   "destinations": [
     {"id": "mock-siem", "connector": "http-post", "url": "http://mock-siem:8080/ingest"},
     {"id": "object-archive", "connector": "s3", "format": "parquet", "bucket": "kit-archive", "prefix": "cd4-public/"},
-    {"id": "filtered-accounting", "connector": "file", "path": "/tmp/kit/cd4-public/filtered.jsonl"}
+    {"id": "filtered-accounting", "connector": "file", "path": "/tmp/kit/cd4-public/filtered.jsonl"},
+    {"id": "mock-webhook", "connector": "http-post", "url": "http://mock-webhook:8080/ingest"}
   ],
   "catalog": [
-    "blueprint:security-siem-panos-replay-source@2",
     "blueprint:security-siem-panos-normalize@2",
     "blueprint:security-siem-topology-enrich@1",
     "blueprint:security-siem-reduction-classify@2"
   ],
-  "datagen": {"kind": "eventgen", "generator": "palo-alto", "scenario": "incident", "count": 84, "seed": 7, "min_events": 84},
+  "datagen": {"kind": "kit-synthetic", "generator": "panos_synth", "count": 240, "seed": 7, "min_events": 120},
   "dependencies": [
-    "Security Catalog parts (security-siem-* above) are not yet publicly downloadable (Portal R1). Local development imports them from a Catalog checkout; they are not in this repository.",
-    "Product eventgen is not shipped in the Product image or a public download (EVENTGEN.md). Without it this manifest does not run.",
-    "The pause-to-alert beat needs Product eventgen --pause, which is post-3.0.0 (P2). Receipts record pause_to_alert as not_implemented."
+    "The security Catalog parts above are not in this repository yet: redistributing them needs a licence decision. Until then cd4-public stops with the list of missing parts; local development imports them from a Catalog checkout.",
+    "Community+ fit is not proven yet: no Community+ licence was available for the gate; development runs use an Enterprise evaluation and every receipt says so."
   ],
   "assertions": [
     "generated = retained + filtered",
     "archive rows = generated, with exact run event-id set equality",
-    "mock SIEM rows = retained, with exact run event-id set equality",
+    "mock SIEM rows = retained = the generator's expected retained count, with exact run event-id set equality",
     "filtered-accounting rows = filtered, with exact run event-id set equality",
-    "retained and filtered id sets are disjoint and their union is the generated set"
+    "retained and filtered id sets are disjoint and their union is the generated set",
+    "every mock SIEM row is OCSF 1.8.0 with the original record in unmapped.source, and every routed event has a reason code",
+    "pause-to-alert: pausing one feed raises a silence alert for that feed, and only that feed, at the mock webhook"
   ]
 }

@@ -1,10 +1,14 @@
-"""cd4-public: firewall telemetry with accountable reduction.
+"""cd4-public: firewall telemetry with accountable reduction and feed health.
 
-Catalog parts normalise PAN-OS JSON to OCSF, add synthetic topology context
-and classify each event for reduction. Kit-owned parts keep protected events,
+A kit-owned streaming file source reads the synthetic PAN-OS JSON batches
+(tools/panos_synth.py). Catalog parts normalise them to OCSF 1.8.0 (keeping
+the original record in unmapped.source), add synthetic topology context and
+classify each event for reduction. Kit-owned parts keep protected events,
 route retained and non-retained events, deliver retained events to the mock
 SIEM (generic HTTP), archive every event to the local object store as
-Parquet, and write the filtered events to an accounting file.
+Parquet, write the filtered events to an accounting file, and watch every
+feed: when a firewall goes quiet for SILENCE_AFTER the silence monitor posts
+an alert to the mock webhook.
 """
 import json
 
@@ -15,12 +19,13 @@ GROUP = "kit-builtin"
 DROP_DIR = "/kit/input/cd4-public"
 FILTERED_LOG = "/tmp/kit/cd4-public/filtered.jsonl"
 SIEM_URL = "http://mock-siem:8080/ingest"
+WEBHOOK_URL = "http://mock-webhook:8080/ingest"
+SILENCE_AFTER = "15s"
 ARCHIVE = {"bucket": "kit-archive", "endpoint": "http://object-store:9000", "region": "us-east-1",
            "prefix": "cd4-public/"}
 SECRET_SCOPE = "kit"
 
 CATALOG_PARTS = {
-    "security-siem-panos-replay-source": 2,
     "security-siem-panos-normalize": 2,
     "security-siem-topology-enrich": 1,
     "security-siem-reduction-classify": 2,
@@ -43,8 +48,48 @@ def _disposition_filter(name, description, pattern):
     }
 
 
+def _keep(*fields):
+    return {"remove": {"description": "Keep only the alert record.", "fields": [],
+                       "regex-fields": ["^(" + "|".join(fields) + ")$"], "remove-on-regex-mismatch": True}}
+
+
 def kit_blueprints():
     """name -> (display, summary, job, params, role, has_in, has_out)."""
+    feed = {
+        "name": "kit-panos-file-feed",
+        "description": "Streams synthetic PAN-OS JSON batches from the kit's file drop (keeps watching for new files).",
+        "input": {"files": {"path": DROP_DIR + "/*.jsonl", "payload-mode": "json", "start-at-beginning": True,
+                            "glob-minimum-cooldown": 250}},
+        "actions": [],
+        "output": CH_OUT,
+    }
+    silence = {
+        "name": "kit-feed-silence-monitor",
+        "description": f"Alerts when a firewall feed that was sending goes quiet for {SILENCE_AFTER} (processing time).",
+        "input": CH_IN,
+        "actions": [
+            {"add": {"description": "Feed key: the reporting firewall.",
+                     "output-fields": {"_feed": "${device.name||unknown}"}}},
+            {"stalled": {"description": "Marker when a feed sends nothing for the timeout.",
+                         "marker": "status:stalled", "timeout": SILENCE_AFTER, "input-field": "_feed"}},
+            {"filter": {"description": "Only the stall markers.", "how": {"expression": "streaming == 'no'"}}},
+            {"add": {"description": "Alert record.", "output-fields": {"kit_demo": "cd4-public", "alert": {
+                "kind": "silent-feed", "severity": "high", "source": "${stalled}",
+                "summary": f"No events from ${{stalled}} for {SILENCE_AFTER}",
+                "expected": f"events at least every {SILENCE_AFTER}", "observed": "none"}}}},
+            {"time": {"description": "Alert time (now, epoch ms).", "output-field": "time", "output-format": "%s%3f"}},
+            {"convert": {"conversions": [{"field": "time", "conversion": "auto"}]}},
+            _keep("time", "alert", "kit_demo"),
+        ],
+        "output": CH_OUT,
+    }
+    webhook = {
+        "name": "kit-mock-webhook-sink",
+        "description": "Posts alert records to the mock webhook (generic HTTP).",
+        "input": CH_IN, "actions": [],
+        "output": {"http-post": {"url": WEBHOOK_URL, "headers": {"Content-Type": "application/json"},
+                                 "retry": {"count": 3, "pause": "1s"}}},
+    }
     guard = {
         "name": "kit-protected-guard",
         "description": "Keeps protected classes and ATT&CK matches regardless of the reduction class.",
@@ -104,6 +149,10 @@ def kit_blueprints():
     keys = {"archive_access_key": {"description": "Object-store access key (secret reference)."},
             "archive_secret_key": {"description": "Object-store secret key (secret reference)."}}
     return {
+        "kit-panos-file-feed": ("Synthetic PAN-OS file feed", feed["description"], feed, {}, "source", False, True),
+        "kit-feed-silence-monitor": ("Feed silence monitor", silence["description"], silence, {}, "monitor", True, True),
+        "kit-mock-webhook-sink": ("Mock webhook (generic HTTP)", webhook["description"], webhook, {}, "destination",
+                                  True, False),
         "kit-protected-guard": ("Protected reduction guard", guard["description"], guard, {}, "classifier", True, True),
         "kit-retain-filter": ("Retained events", retain["description"], retain, {}, "route", True, True),
         "kit-nonretain-filter": ("Non-retained accounting", nonretain["description"], nonretain, {}, "route", True, True),
@@ -163,12 +212,14 @@ def publish_workflow(api):
                 "builtins/blueprints/builtin-fanout@2 as reduction_fanout",
                 "builtins/blueprints/builtin-log@3 as filtered_log"]
     steps = [
-        {"id": "source", "uses": "panos_replay_source", "out": c("raw"),
-         "params": {"fixture_glob": f"{DROP_DIR}/*.jsonl"}},
+        {"id": "source", "uses": "panos_file_feed", "out": c("raw")},
         {"id": "normalize", "uses": "panos_normalize", "in": c("raw"), "out": c("ocsf")},
         {"id": "topology", "uses": "topology_enrich", "in": c("ocsf"), "out": c("enriched")},
         {"id": "archive_fanout", "uses": "archive_fanout", "in": c("enriched"),
-         "out": {"archive": c("archive"), "main": c("classify-in")}, "dispatch": {"mode": "clone"}},
+         "out": {"archive": c("archive"), "main": c("classify-in"), "health": c("health")},
+         "dispatch": {"mode": "clone"}},
+        {"id": "health", "uses": "feed_silence_monitor", "in": c("health"), "out": c("alerts")},
+        {"id": "notify", "uses": "mock_webhook_sink", "in": c("alerts")},
         {"id": "archive", "uses": "archive_sink", "in": c("archive"),
          "params": {"archive_access_key": "${secret|kit/archive_access_key}",
                     "archive_secret_key": "${secret|kit/archive_secret_key}"}},
@@ -183,7 +234,7 @@ def publish_workflow(api):
          "params": {"path": FILTERED_LOG, "create_directories": True, "truncate": False}},
     ]
     summary = ("Synthetic firewall events normalised to OCSF, reduced with a protected guard, delivered to a "
-               "generic mock SIEM, with a full-fidelity local Parquet archive.")
+               "generic mock SIEM, with a full-fidelity local Parquet archive and a feed-silence alert.")
     labels = {"category": "demo-kit", "manifest": "cd4-public"}
     prior = _latest(api.get("/api/deployments/workflows")["items"], WORKFLOW)
     if prior and prior.get("published"):

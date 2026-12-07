@@ -53,6 +53,16 @@ services:
     <<: *cli
     command: ["deployments", "catalog", "import", "--file", "/kit/catalog/demo-bundle.json", "--json"]
 
+  # MCP server over stdio for a local agent (./kit mcp). It signs in with the
+  # kit's cached CLI login and sees the input drop read-only, so an agent can
+  # inspect fixtures with job_auto_detect_file. ./kit mcp adds --max-tool-tier.
+  mcp:
+    <<: *cli
+    command: ["run", "mcp", "--stdio"]
+    volumes:
+      - cli-home:/home/nonroot
+      - input-drop:/kit/input:ro
+
   # Kit runner: deploys manifests, reads destinations back, writes receipts
   # and runs the entitlement gate. It talks to Product only over its HTTP API.
   kit-tools:
@@ -71,24 +81,6 @@ services:
       - file-store:/kit/file-store:ro
       - mock-siem-data:/kit/mock-siem:ro
     entrypoint: ["python", "-I", "/kit/repo/tools/kit.py"]
-    restart: "no"
-
-  # Eventgen sidecar: the tools image running Product eventgen. The eventgen
-  # binary is not in this repository or in the Product image. You mount it
-  # (compose.local.yaml) and list its SHA-256 in local/eventgen-allowlist.json
-  # (EVENTGEN.md); without both, no data is sent.
-  eventgen:
-    image: lyftdata-demo-kit/kit-tools:local
-    profiles: [tools]
-    environment:
-      EVENTGEN_BIN: /kit/bin/lyftdemo
-      EVENTGEN_ALLOWLIST: /kit/repo/local/eventgen-allowlist.json
-      TZ: Africa/Johannesburg
-    volumes:
-      - ./:/kit/repo:ro
-      - input-drop:/kit/input
-      - run-receipts:/kit/run
-    entrypoint: ["python", "-I", "/kit/repo/tools/eventgen_feed.py"]
     restart: "no"
 
   mock-siem:

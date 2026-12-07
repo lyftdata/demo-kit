@@ -1,0 +1,23 @@
+{
+  "schema": "demo-manifest/v1",
+  "id": "agent-harness",
+  "version": 1,
+  "title": "Agent harness: an MCP-connected agent repairs a drifted standalone Job",
+  "status": "ready",
+  "status_label": "ready on anonymous Community (no licence)",
+  "required_edition": "community",
+  "community_clean": true,
+  "edition_note": "Anonymous Community Edition: a standalone Job with declarative actions, Run & Trace, the built-in Worker and MCP. No sign-up, licence or credentials.",
+  "job": {"name": "kit-latency-alerts", "owner": "kit"},
+  "sources": [{"id": "request-log-drop", "connector": "files", "path": "/kit/input/agent-harness/*.jsonl"}],
+  "destinations": [{"id": "mock-siem", "connector": "http-post", "url": "http://mock-siem:8080/ingest"}],
+  "catalog": [],
+  "datagen": {"kind": "kit-fixture", "generator": "agent_harness.fixture_rows", "seed": 20261207, "count": 40, "min_events": 40},
+  "dependencies": [],
+  "assertions": [
+    "the starter Job's test run misses every schema v2 breach (Run & Trace, outputs suppressed)",
+    "the default MCP tier (read_only) refuses job_test_run",
+    "the repaired Job's test run emits every breach with no warnings and writes no destination",
+    "after deploy, mock SIEM rows = fixture breaches, with exact request-id set equality and no duplicates"
+  ]
+}

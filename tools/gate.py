@@ -11,13 +11,23 @@ outputs and actions to Product feature ids. Manifests marked community_clean
 fail on any id in policy/community-deny-list.json; the others record which
 deny-listed features make them Community+ (or higher).
 
+Standalone-Job manifests (anonymous Community) are gated the same way: the
+static leg maps the Job's input, output and actions to feature ids, and the
+live leg creates the Job (where Product enforces licence features) and runs it
+once as a transient test with outputs suppressed.
+
+Without a signed licence only Community manifests run; Workflow manifests are
+recorded as not run (they need Community+), and the verdict says so.
+
 The result is only as strong as the licence it ran under, which is recorded.
 """
 import json
 import pathlib
 import sys
+import time
 from datetime import datetime
 
+import agent_harness
 import cd4_public
 import deploy
 import runner
@@ -26,6 +36,9 @@ from kitapi import SAST, Api, ApiError, now_sast
 REPO = pathlib.Path("/kit/repo")
 RUN = pathlib.Path("/kit/run")
 ACTION_FEATURES = {"script": "action-script", "java-script": "action-javascript", "infer": "action-infer"}
+COMMUNITY_PLUS_FILE = "secrets/community-plus-licence"
+COMMUNITY_PLUS_BLOCKER = (f"Community+ fit NOT PROVEN: needs a Community+ licence file at {COMMUNITY_PLUS_FILE} "
+                          f"(./kit activate --file {COMMUNITY_PLUS_FILE}, then ./kit gate)")
 RUN_DEPLOYMENT = {"quickstart-local": "kit-quickstart-local", "cd4-public": "kit-cd4-public"}
 
 
@@ -46,6 +59,61 @@ def _workflow(api, ref):
     raise SystemExit(f"workflow {ref} not found")
 
 
+def job_features(job, owner, found=None):
+    found = {} if found is None else found
+    for k in (job.get("input") or {}):
+        found.setdefault(f"input-{k}", []).append(owner)
+    for k in (job.get("output") or {}):
+        found.setdefault(f"output-{k}", []).append(owner)
+    for action in job.get("actions") or []:
+        for k in action:
+            if k in ACTION_FEATURES:
+                found.setdefault(ACTION_FEATURES[k], []).append(owner)
+    return found
+
+
+KIT_JOBS = {"kit-latency-alerts": agent_harness.starter_job}
+
+
+def gate_job_manifest(api, m, deny):
+    result = {"manifest": m["id"], "required_edition": m["required_edition"],
+              "community_clean": m.get("community_clean", False), "failures": []}
+    fail = result["failures"].append
+    job = KIT_JOBS[m["job"]["name"]]()
+    features = {k: sorted(set(v)) for k, v in sorted(job_features(job, job["name"]).items())}
+    denied = {f: v for f, v in features.items() if f in deny}
+    result["static"] = {"features": features, "community_deny_list_hits": denied}
+    if result["community_clean"] and denied:
+        fail(f"community_clean manifest uses deny-listed features: {sorted(denied)}")
+    name = f"kit-gate-{m['id']}"
+    try:
+        api.post("/api/jobs/create", dict(job, name=name))
+    except ApiError as exc:
+        body = exc.json()
+        if body.get("code") == "license_feature_unsupported" or "license_feature_unsupported" in exc.body:
+            fail(f"license_feature_unsupported (feature {(body.get('details') or {}).get('feature')}) at job create")
+        else:
+            fail(f"job create error: {exc}")
+        return result
+    try:
+        run = api.call("POST", "/api/jobs/run?time_limit=30&event_limit=200&capture=true",
+                       dict(job, name=name + "-run"), timeout=90)
+        records = ((run or {}).get("result") or {}).get("data") or []
+        errors = [r.get("message") for r in records if r.get("kind") == "error"]
+        result["live"] = {"job_created": name, "transient_run_records": len(records), "transient_run_errors": errors}
+        if errors:
+            fail(f"transient run errors: {errors[:3]}")
+    except ApiError as exc:
+        fail(f"transient run error: {exc}")
+    finally:
+        try:
+            api.call("DELETE", f"/api/jobs/delete?job_name={name}"
+                     f"&created_before_timestamp_milliseconds={int(time.time() * 1000) + 60000}")
+        except ApiError as exc:
+            result.setdefault("cleanup_errors", []).append(str(exc))
+    return result
+
+
 def features_of(api, ref):
     index = _blueprint_index(api)
     found = {}
@@ -58,15 +126,7 @@ def features_of(api, ref):
             found.setdefault("unresolved-import", []).append(path)
             continue
         for node in (item.get("definition") or {}).get("nodes", []):
-            job = node.get("job") or {}
-            for k in (job.get("input") or {}):
-                found.setdefault(f"input-{k}", []).append(name)
-            for k in (job.get("output") or {}):
-                found.setdefault(f"output-{k}", []).append(name)
-            for action in job.get("actions") or []:
-                for k in action:
-                    if k in ACTION_FEATURES:
-                        found.setdefault(ACTION_FEATURES[k], []).append(name)
+            job_features(node.get("job") or {}, name, found)
     return {k: sorted(set(v)) for k, v in sorted(found.items())}
 
 
@@ -135,22 +195,39 @@ def cmd_gate(_args):
     policy = json.loads((REPO / "policy/community-deny-list.json").read_text())
     deny = set(policy["feature_ids"])
     manifests = [json.loads(p.read_text()) for p in sorted((REPO / "manifests").glob("*.json"))]
-    results = [gate_manifest(api, m, deny) for m in manifests]
+    results = []
+    for m in manifests:
+        if "job" in m:
+            results.append(gate_job_manifest(api, m, deny))
+        elif signed:
+            results.append(gate_manifest(api, m, deny))
+        else:
+            results.append({"manifest": m["id"], "required_edition": m["required_edition"], "failures": [],
+                             "not_run": "needs a signed licence (Workflows and the Catalog): ./kit activate"})
     passed = all(not r["failures"] for r in results)
+    not_run = [r["manifest"] for r in results if r.get("not_run")]
     doc = {"schema": "kit-entitlement-gate/v1", "at_sast": now_sast(), "licence": label,
-           "community_plus_fixture": "pending (spec 9.3): this run does not prove Community+ fit unless the licence above is Community+",
+           "community_plus_fixture": "proven by this run" if label == "Community+" else COMMUNITY_PLUS_BLOCKER,
            "deny_list": {k: policy[k] for k in ("source_tag", "source_commit", "source_sha256")},
-           "passed": passed, "results": results}
+           "passed": passed, "complete": not not_run, "not_run": not_run, "results": results}
     path = RUN / f"gate-{datetime.now(SAST).strftime('%Y%m%dT%H%M%S')}.json"
     path.write_text(json.dumps(doc, indent=2) + "\n")
-    print(f"Entitlement gate: {'PASS' if passed else 'FAIL'} under licence: {label}")
+    scope = f" (partial: {', '.join(not_run)} not run without a signed licence)" if not_run else ""
+    print(f"Entitlement gate: {'PASS' if passed else 'FAIL'}{scope} under licence: {label}")
     for r in results:
+        if r.get("not_run"):
+            print(f"  {r['manifest']} ({r['required_edition']}): NOT RUN: {r['not_run']}")
+            continue
         hits = sorted((r.get("static") or {}).get("community_deny_list_hits", {}))
         live = (r.get("live") or {}).get("connector_scope_admission", {}).get("kind")
+        if "job_created" in (r.get("live") or {}):
+            live = "standalone Job created + transient run"
         state = "PASS" if not r["failures"] else "FAIL: " + "; ".join(r["failures"])
         print(f"  {r['manifest']} ({r['required_edition']}): {state}; admission {live}; "
               f"Community deny-list features: {', '.join(hits) or 'none'}")
-    print(f"  Community+ fixture pending; receipt {path.name}")
+    if label != "Community+":
+        print(f"  {COMMUNITY_PLUS_BLOCKER}")
+    print(f"  receipt {path.name}")
     sys.exit(0 if passed else 1)
 
 

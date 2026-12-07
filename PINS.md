@@ -17,7 +17,7 @@ listed below.
 | Python base (mock HTTP, kit tools) | `python:3.12-slim-trixie` | `sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016` | registry index digest; multi-arch |
 | Parquet readback | `pyarrow==18.1.0` | wheel SHA-256 pinned in `services/kit-tools/requirements.txt` | `pip --require-hashes --only-binary=:all:` |
 | Catalog bundle | `catalog/demo-bundle.json` | file SHA-256 in `catalog/demo-bundle.json.sha256` | `scripts/verify-catalog.sh` (also checks `catalog/PROVENANCE.json`) |
-| Eventgen (not shipped; user-supplied) | `lyftdemo eventgen` | SHA-256 in your untracked `local/eventgen-allowlist.json` | the sidecar refuses a binary whose digest is not listed there ([EVENTGEN.md](EVENTGEN.md)) |
+| MCP Inspector CLI (optional; only `scripts/agent-harness-mcp-proof.sh`) | `@modelcontextprotocol/inspector@0.17.2` via `npx` | npm version pin (`KIT_MCP_INSPECTOR` overrides) | not used by `./kit`; any MCP client works with `./kit mcp` |
 
 The LyftData image is distroless (`gcr.io/distroless/cc-debian12:nonroot`):
 no shell and no curl, so readiness is polled from `kit-wait` and the CLI

@@ -94,10 +94,26 @@ def cmd_bootstrap_receipt(_args):
     sys.exit(0 if receipt["passed"] else 1)
 
 
+EDITION_SCOPE = {
+    False: ("standalone Jobs, Run & Trace, Secrets, the built-in Worker and MCP. Workflows, the Deployment "
+            "Manager, the Catalog and the Credentials Manager need a signed licence: ./kit activate "
+            "(free self-serve Community+)."),
+    True: "standalone Jobs plus Workflows, the Deployment Manager, the Catalog and the Credentials Manager.",
+}
+
+
 def cmd_status(_args):
     api = Api()
     edition, signed = licence_info(api)
-    print(f"licence: {licence_label(edition, signed)}")
+    print(f"edition: {licence_label(edition, signed)}")
+    print(f"  runs: {EDITION_SCOPE[signed]}")
+    bootstrap = RUN / "bootstrap-receipt.json"
+    if bootstrap.exists():
+        doc = json.loads(bootstrap.read_text())
+        print(f"catalog bundle: {doc['bundle_id'][:48]}... imported {doc['at_sast']} "
+              f"({'PASS' if doc['passed'] else 'FAIL'})")
+    else:
+        print("catalog bundle: not imported" + ("" if signed else " (needs a signed licence)"))
     runs = sorted(p.parent.name for p in RUN.glob("*/receipt.json"))
     print("receipts: " + (", ".join(runs) if runs else "none"))
 
@@ -110,6 +126,7 @@ def cmd_api(args):
 def main():
     from runner import add_run_commands  # noqa: E402
     from gate import add_gate_command  # noqa: E402
+    from agent_harness import add_harness_commands  # noqa: E402
 
     parser = argparse.ArgumentParser(prog="kit-tools")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -125,6 +142,7 @@ def main():
     p.set_defaults(fn=cmd_api)
     add_run_commands(sub)
     add_gate_command(sub)
+    add_harness_commands(sub)
     args = parser.parse_args()
     args.fn(args)
 

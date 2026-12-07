@@ -127,7 +127,8 @@ def _receipt(name, doc):
     return path / name
 
 
-def cmd_stage(_args):
+def write_fixture():
+    """Publish the deterministic fixture atomically; returns (rows, payload bytes)."""
     rows = fixture_rows()
     payload = "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows).encode()
     drop = pathlib.Path(DROP)
@@ -136,6 +137,11 @@ def cmd_stage(_args):
     part.write_bytes(payload)
     part.chmod(0o644)
     part.rename(FIXTURE)
+    return rows, payload
+
+
+def cmd_stage(_args):
+    rows, payload = write_fixture()
     exp = expected(rows)
     api = Api()
     if any(j.get("job_name") == JOB for j in api.get("/api/jobs/status") or []):

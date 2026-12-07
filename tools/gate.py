@@ -72,14 +72,17 @@ def job_features(job, owner, found=None):
     return found
 
 
-KIT_JOBS = {"kit-latency-alerts": agent_harness.starter_job}
+# name -> (job factory, fixture writer): the gate publishes the Job's own synthetic input first.
+KIT_JOBS = {"kit-latency-alerts": (agent_harness.starter_job, agent_harness.write_fixture)}
 
 
 def gate_job_manifest(api, m, deny):
     result = {"manifest": m["id"], "required_edition": m["required_edition"],
               "community_clean": m.get("community_clean", False), "failures": []}
     fail = result["failures"].append
-    job = KIT_JOBS[m["job"]["name"]]()
+    factory, fixture = KIT_JOBS[m["job"]["name"]]
+    job = factory()
+    fixture()
     features = {k: sorted(set(v)) for k, v in sorted(job_features(job, job["name"]).items())}
     denied = {f: v for f, v in features.items() if f in deny}
     result["static"] = {"features": features, "community_deny_list_hits": denied}

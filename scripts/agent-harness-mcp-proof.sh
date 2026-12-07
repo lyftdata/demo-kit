@@ -117,7 +117,9 @@ def doc(name):
 def run(name):
     d = doc(name).get("structuredContent") or {}
     return {k: d.get(k) for k in ("event_count", "warning_count", "error_count", "output_delivery_statement")}
-refused = open(sorted(glob.glob(f"{out}/*-test-run-refused-at-read-only.json"))[-1]).read().strip()
+refused = "".join(open(p).read() for p in sorted(glob.glob(f"{out}/*-test-run-refused-at-read-only.json*"))
+                  if not p.endswith(".request"))
+refused = next((l.strip() for l in refused.splitlines() if "Failed to call tool" in l), refused.strip())
 counts = dict(line.split("=", 1) for line in open(f"{out}/siem-counts.txt").read().split())
 print(json.dumps({
     "mcp_client": "MCP Inspector CLI (@modelcontextprotocol/inspector), one stdio session per call via ./kit mcp",

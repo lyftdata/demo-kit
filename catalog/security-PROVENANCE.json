@@ -7,7 +7,9 @@
     "revision": "c5ea1acd67f2de88e39eba36ca564b13489aa098",
     "cohort": "demo-kit-security",
     "cohort_note": "A three-blueprint cohort defined for this kit (the security-siem-* blueprints below, unchanged at the revision above); the cohort file is not part of the Catalog revision.",
-    "build_command": "cargo xtask verify-cohort --cohort demo-kit-security && cargo xtask build-bundle --cohort demo-kit-security --out <file>"
+    "build_command": "cargo xtask verify-cohort --cohort demo-kit-security && cargo xtask build-bundle --cohort demo-kit-security --out <file>",
+    "embedded_source_revision": "worktree-sha256:e7e87fb01625fd15e208901a00999ddfda5a6bf1e1afb232fb2162487cb3c343",
+    "revision_mapping": "The Catalog build tool records a worktree hash instead of a commit when the tree has uncommitted files. The bundle was built from Catalog revision c5ea1acd67f2de88e39eba36ca564b13489aa098 plus the uncommitted demo-kit-security cohort file only, which yields the embedded worktree-sha256:e7e87fb0... recorded on each item. The three blueprint directories were verified byte-identical to c5ea1acd67f2de88e39eba36ca564b13489aa098 (git diff --quiet) on 2026-12-07."
   },
   "compat": {
     "min_server_semver": "3.0.0"

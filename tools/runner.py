@@ -341,9 +341,9 @@ def cmd_readback_cd4(args):
         counts = deploy.flow_counts(api, state["jobs"], state["started_epoch"])
         key = (len(archive), len(siem), len(filtered), json.dumps(counts, sort_keys=True))
         snap = (archive, objects, siem, filtered, counts)
-        # Product flushes per-job counters after the rows land. On v3.0.0-eap.5 this
-        # lag was observed at 4-8 minutes, so the default wait is 720 s; the loop
-        # still exits as soon as destinations and counters agree and are stable.
+        # Product flushes per-job counters some time after the rows land, and the lag
+        # can reach several minutes on a busy server, so the default wait is 720 s; the
+        # loop still exits as soon as destinations and counters agree and are stable.
         landed = len(archive) >= len(expected) and len(siem) + len(filtered) >= len(expected)
         counted = (deploy.by_step(counts, "source")["output_events"] >= len(expected)
                    and deploy.by_step(counts, "archive")["output_events"] >= len(archive)

@@ -167,7 +167,7 @@ def cmd_prepare_cd4(_args):
     missing = cd4_public.missing_catalog_parts(api)
     if missing:
         raise SystemExit("[kit] cd4-public needs Catalog parts that are not imported: " + ", ".join(missing) +
-                         ". They are not in this repository yet (a licence decision is pending); see manifests/cd4-public.json.")
+                         ". ./kit activate imports them from catalog/security-bundle.json.")
     access, secret = _object_store_keys()
     cd4_public.ensure_secret(api, "archive_access_key", access)
     cd4_public.ensure_secret(api, "archive_secret_key", secret)

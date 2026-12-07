@@ -4,7 +4,7 @@
   "version": 2,
   "title": "Firewall telemetry: OCSF, accountable reduction, generic SIEM, object archive and feed health",
   "status": "preview",
-  "status_label": "preview: conservation and pause-to-alert proven under an Enterprise evaluation; Community+ fit and the public security Catalog parts pending",
+  "status_label": "preview: conservation and pause-to-alert proven under an Enterprise evaluation; Community+ fit pending",
   "required_edition": "community-plus",
   "community_clean": false,
   "edition_note": "Community+: a Workflow, JavaScript Catalog steps, a Lua let in the protected guard, and the s3 archive output.",
@@ -23,7 +23,7 @@
   ],
   "datagen": {"kind": "kit-synthetic", "generator": "panos_synth", "count": 240, "seed": 7, "min_events": 120},
   "dependencies": [
-    "The security Catalog parts above are not in this repository yet: redistributing them needs a licence decision. Until then cd4-public stops with the list of missing parts; local development imports them from a Catalog checkout.",
+    "The security Catalog parts above ship in catalog/security-bundle.json, which ./kit activate imports.",
     "Community+ fit is not proven yet: no Community+ licence was available for the gate; development runs use an Enterprise evaluation and every receipt says so."
   ],
   "assertions": [

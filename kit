@@ -117,12 +117,16 @@ login() {
 licensed() { tools licence --quiet; }
 
 catalog_import() {
-  local out
+  local out name
   # The CLI container runs as a non-root user: a restrictive umask at clone
   # time leaves the bundles unreadable to it.
   chmod a+r catalog/*.json
-  out=$(dc run --rm -T catalog-init 2>/dev/null) || die "Catalog import failed."
-  printf '%s\n' "$out" | sed -n '/^{/,$p' | tools bootstrap-receipt
+  # The Quickstart bundle and the security parts cd4-public uses.
+  for name in demo-bundle security-bundle; do
+    out=$(dc run --rm -T catalog-init deployments catalog import --file "/kit/catalog/$name.json" --json 2>/dev/null) \
+      || die "Catalog import failed: $name."
+    printf '%s\n' "$out" | sed -n '/^{/,$p' | tools bootstrap-receipt --bundle "$name"
+  done
   [ "$licence_source" = dev-local ] || return 0
   # Local development only: extra Catalog bundles named in compose.local.yaml
   # (for parts that are not publicly downloadable yet). Never shipped.

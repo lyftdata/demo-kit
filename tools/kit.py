@@ -54,11 +54,11 @@ def product_version(api):
     return "unknown"
 
 
-def cmd_bootstrap_receipt(_args):
+def cmd_bootstrap_receipt(args):
     """Check the catalog-init JSON (spec section 9 item 2) and record it."""
     text = sys.stdin.read()
     result = json.loads(text)
-    bundle_path = REPO / "catalog/demo-bundle.json"
+    bundle_path = REPO / f"catalog/{args.bundle}.json"
     bundle = json.loads(bundle_path.read_text())
     expected = {kind.rstrip("s"): len(items) for kind, items in bundle["items"].items()}
     checks = []
@@ -87,7 +87,8 @@ def cmd_bootstrap_receipt(_args):
         "passed": all(c["passed"] for c in checks),
     }
     RUN.mkdir(parents=True, exist_ok=True)
-    (RUN / "bootstrap-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    name = "bootstrap-receipt.json" if args.bundle == "demo-bundle" else f"bootstrap-receipt-{args.bundle}.json"
+    (RUN / name).write_text(json.dumps(receipt, indent=2) + "\n")
     state = "PASS" if receipt["passed"] else "FAIL"
     print(f"[kit] Catalog import {state}: {receipt['bundle_id']} "
           f"(created {result.get('created')}, unchanged {result.get('unchanged')})", file=sys.stderr)
@@ -107,13 +108,13 @@ def cmd_status(_args):
     edition, signed = licence_info(api)
     print(f"edition: {licence_label(edition, signed)}")
     print(f"  runs: {EDITION_SCOPE[signed]}")
-    bootstrap = RUN / "bootstrap-receipt.json"
-    if bootstrap.exists():
+    bootstraps = sorted(RUN.glob("bootstrap-receipt*.json"))
+    for bootstrap in bootstraps:
         doc = json.loads(bootstrap.read_text())
         print(f"catalog bundle: {doc['bundle_id'][:48]}... imported {doc['at_sast']} "
               f"({'PASS' if doc['passed'] else 'FAIL'})")
-    else:
-        print("catalog bundle: not imported" + ("" if signed else " (needs a signed licence)"))
+    if not bootstraps:
+        print("catalog bundles: not imported" + ("" if signed else " (needs a signed licence)"))
     runs = sorted(p.parent.name for p in RUN.glob("*/receipt.json"))
     print("receipts: " + (", ".join(runs) if runs else "none"))
 
@@ -133,7 +134,9 @@ def main():
     p = sub.add_parser("licence")
     p.add_argument("--quiet", action="store_true")
     p.set_defaults(fn=cmd_licence)
-    sub.add_parser("bootstrap-receipt").set_defaults(fn=cmd_bootstrap_receipt)
+    p = sub.add_parser("bootstrap-receipt")
+    p.add_argument("--bundle", default="demo-bundle", choices=["demo-bundle", "security-bundle"])
+    p.set_defaults(fn=cmd_bootstrap_receipt)
     sub.add_parser("status").set_defaults(fn=cmd_status)
     p = sub.add_parser("api", help="developer passthrough: METHOD ROUTE [JSON]")
     p.add_argument("method")

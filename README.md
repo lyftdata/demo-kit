@@ -16,8 +16,8 @@ Status on LyftData `v3.0.1` (GA; see [Known limits](#known-limits)):
 |---|---|---|
 | `agent-harness` | Community (no licence) | **Ready:** proven end to end with a real MCP client on an unlicensed kit |
 | `quickstart-local` | Community+ | **P1-ready** |
-| `cd4-public` | Community+ | **Preview:** conservation and pause-to-alert proven under an Enterprise evaluation; Community+ fit and the public security Catalog parts pending |
-| `cd1-lite` | Community+ | **Blocked:** needs the public security Catalog bundle |
+| `cd4-public` | Community+ | **Preview:** conservation and pause-to-alert proven under an Enterprise evaluation; Community+ fit pending |
+| `cd1-lite` | Community+ | **Blocked:** needs the seven-source security Catalog bundle |
 | `cd3-lite` | Community+ | **Not built yet** (no manifest); its silence monitor now ships in `cd4-public` |
 
 ## Requirements
@@ -160,7 +160,8 @@ parts) and the Deployment Manager's plan diff before you apply a change.
 ```
 
 `./kit activate` activates the licence (it never prints what you paste) and
-then imports the Catalog bundle.
+then imports the Catalog bundles: the Quickstart and the three security parts
+`cd4-public` uses (`catalog/security-bundle.json`).
 
 ### `cd4-public`: SIEM cost control upstream of Google Security Operations
 
@@ -219,7 +220,7 @@ upstream collection, normalisation and reduction stay as they are.
 | `agent-harness` | Ready | File drop → standalone Job (declarative) → mock SIEM; repaired by an MCP agent | Community (no licence) |
 | `quickstart-local` | P1-ready | Catalog `quickstart-file-store-roundtrip@3`: timer sample telemetry → cost-control decision → archive or retain JSONL file | Community+ (Workflow and Catalog) |
 | `cd4-public` | Preview | Synthetic PAN-OS file feed → OCSF normalise → topology → clone to Parquet archive and silence monitor → reduction classify → protected guard → retained to mock SIEM, filtered to an accounting file; silence alerts to mock webhook | Community+ (Workflow, JavaScript, Lua `let`, `s3` output) |
-| `cd1-lite` | Blocked (no manifest yet) | Seven-source coordinated security scenario | Community+; needs the public security Catalog bundle |
+| `cd1-lite` | Blocked (no manifest yet) | Seven-source coordinated security scenario | Community+; needs the seven-source security Catalog bundle |
 | `cd3-lite` | Not built (no manifest yet) | Silence, volume and missing-field monitors to the mock webhook | Community+ |
 
 Each Community+ run writes `run/<run-id>/` inside the `run-receipts` volume:
@@ -264,16 +265,13 @@ prints: *needs a Community+ licence file at `secrets/community-plus-licence`*
 - **Community+ fit is not proven yet.** No Community+ licence was available.
   Development runs of the Community+ demos use an Enterprise evaluation
   licence, and every receipt says so.
-- **The security Catalog parts that `cd4-public` uses are not in this
-  repository yet.** Redistributing them needs a licence decision. Until then
-  `cd4-public` stops with the list of missing parts.
 - **`job_test_run` needs the write tier.** The `read_only` tier cannot run a
   Job, so in the agent harness the first look at the rows themselves is a
   transient test run at the write tier (outputs suppressed).
 - `./kit run agent-harness` resets `kit-latency-alerts` to the starter
   version. After you have deployed a fix, run `./kit reset --yes` and
   `./kit up` for a clean second run.
-- **`cd1-lite` is blocked** (public security Catalog bundle), and `cd3-lite` is
+- **`cd1-lite` is blocked** (seven-source security Catalog bundle), and `cd3-lite` is
   not built yet.
 - `quickstart-local` stops its deployment after three timer events so the
   counts are final; the deployment stays visible in the UI.
@@ -283,7 +281,8 @@ prints: *needs a Community+ licence file at `secrets/community-plus-licence`*
 - `LICENSE` — Apache License 2.0.
 - `compose.yaml` — services, all images pinned by digest.
 - `kit` — the control script.
-- `catalog/` — the Catalog bundle, its SHA-256 pin and provenance.
+- `catalog/` — the Catalog bundles (Quickstart and security parts), their
+  SHA-256 pins and provenance.
 - `manifests/`, `schema/` — public manifests and their schemas.
 - `policy/` — the generated Community deny-list snapshot.
 - `services/` — mock HTTP receiver and the kit tools image.

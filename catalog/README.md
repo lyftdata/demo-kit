@@ -22,5 +22,11 @@ The file SHA-256 changes on every rebuild because the bundle embeds its build
 time, so the shipped file is pinned by `demo-bundle.json.sha256`.
 `scripts/verify-catalog.sh` checks both.
 
-The security parts used by `cd4-public` are not in this bundle; they join
-once a licence decision allows redistributing them.
+`security-bundle.json` holds the three security blueprints `cd4-public`
+uses: `security-siem-panos-normalize@2` (PAN-OS JSON to OCSF 1.8.0, keeping
+the original record in `unmapped.source`), `security-siem-topology-enrich@1`
+(synthetic topology labels) and `security-siem-reduction-classify@2`
+(reason-coded reduction). It is built from the same Catalog revision with a
+three-item cohort; `security-PROVENANCE.json` records how, and
+`security-bundle.json.sha256` pins the file. `./kit activate` imports both
+bundles and records `run/bootstrap-receipt-security-bundle.json`.

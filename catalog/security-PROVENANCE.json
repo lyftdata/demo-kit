@@ -1,0 +1,26 @@
+{
+  "bundle_id": "catalog-demo-kit-security-2f0d3c849077ad0bb18af811dc411fa996f0a15f5ae4f3b02c591dd112384d39",
+  "file_sha256": "541167eb1f6b7adca5e20596c9f174be2e557bf2615bc15db89bde4337c3516b",
+  "bundle_schema_version": 1,
+  "source": {
+    "repository": "lyftdata/catalog",
+    "revision": "c5ea1acd67f2de88e39eba36ca564b13489aa098",
+    "cohort": "demo-kit-security",
+    "cohort_note": "A three-blueprint cohort defined for this kit (the security-siem-* blueprints below, unchanged at the revision above); the cohort file is not part of the Catalog revision.",
+    "build_command": "cargo xtask verify-cohort --cohort demo-kit-security && cargo xtask build-bundle --cohort demo-kit-security --out <file>"
+  },
+  "compat": {
+    "min_server_semver": "3.0.0"
+  },
+  "items": [
+    "blueprints:security-siem-panos-normalize@2",
+    "blueprints:security-siem-reduction-classify@2",
+    "blueprints:security-siem-topology-enrich@1"
+  ],
+  "licence": "PENDING: redistribution of these Catalog parts under this repository's Apache License 2.0 needs a decision; the Catalog repository carries no LICENSE file.",
+  "public_review": "Name scan clean (2026-12-07). Content: JavaScript PAN-OS to OCSF 1.8.0 normalisation, synthetic RFC 1918 / RFC 5737 topology labels, and reason-coded reduction classification; no credentials, hosts, partner, customer or internal names.",
+  "notes": [
+    "bundle_id is content-addressed and stable across rebuilds of the same source; the file SHA-256 changes per build because generated_at_ns is embedded, so the shipped file is pinned by its own SHA-256.",
+    "A local --file import does not verify a Portal signature."
+  ]
+}

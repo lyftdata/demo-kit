@@ -128,6 +128,7 @@ def main():
     from runner import add_run_commands  # noqa: E402
     from gate import add_gate_command  # noqa: E402
     from agent_harness import add_harness_commands  # noqa: E402
+    from splunk_migrate.live_test import add_splunk_migrate_commands  # noqa: E402
 
     parser = argparse.ArgumentParser(prog="kit-tools")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -146,6 +147,7 @@ def main():
     add_run_commands(sub)
     add_gate_command(sub)
     add_harness_commands(sub)
+    add_splunk_migrate_commands(sub)
     args = parser.parse_args()
     args.fn(args)
 

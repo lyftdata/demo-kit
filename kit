@@ -39,6 +39,12 @@ usage: ./kit <command>
                            deploy the firewall reduction demo, publish the synthetic
                            PAN-OS feed (pausing one firewall for the silence alert),
                            read every destination back, write a receipt
+  splunk-migrate <inspect|generate|verify|demo|test-run> [ARGS]
+                           read Splunk Deployment Server and Forwarder configs
+                           and generate a LyftData -> Axiom -> Axiom Portal for
+                           Splunk migration bundle (inspect/generate/verify/demo
+                           need no Docker; test-run proves the generated Jobs
+                           live in LyftData Run & Trace with outputs suppressed)
   gate                     entitlement gate: create + apply every public manifest
   status                   containers, licence edition and receipts
   down                     stop everything; keeps state, archives and receipts
@@ -243,11 +249,23 @@ cmd_run() {
   esac
 }
 
+cmd_splunk_migrate() {
+  if [ "${1:-}" = test-run ]; then
+    shift
+    [ -n "$(dc ps -q lyftdata 2>/dev/null)" ] || die "LyftData is not running. Run ./kit up first."
+    login
+    tools splunk-migrate-test-run "$@"
+    return
+  fi
+  exec python3 -I -B "$root/tools/splunk_migrate/cli.py" "$@"
+}
+
 case "${1:-}" in
   up) cmd_up ;;
   activate) shift; cmd_activate "$@" ;;
   run) shift; cmd_run "$@" ;;
   mcp) shift; cmd_mcp "$@" ;;
+  splunk-migrate) shift; cmd_splunk_migrate "$@" ;;
   gate) login; tools gate ;;
   status) dc ps; if [ -n "$(dc ps -q lyftdata 2>/dev/null)" ]; then tools status; fi ;;
   down) dc --profile tools down --remove-orphans ;;

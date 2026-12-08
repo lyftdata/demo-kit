@@ -198,6 +198,76 @@ SIEM-bound stream at a `gcs` output (Community+), and Google Security
 Operations ingests from that Cloud Storage bucket with its own feed. The
 upstream collection, normalisation and reduction stay as they are.
 
+## Splunk migration kit: `LyftData → Axiom → Axiom Portal for Splunk`
+
+`./kit splunk-migrate` runs directly on the host with `python3` (zero Docker
+and zero third-party packages) against any read-only snapshot of a Splunk
+Deployment Server or Forwarder `$SPLUNK_HOME/etc` directory.
+
+It targets the architecture where **local LyftData Edge Workers + Control
+Plane** replace Splunk Universal/Heavy Forwarders and Deployment Server,
+streaming parsed/filtered/masked data into **Axiom datasets**, while existing
+Splunk Search Heads query Axiom via **Axiom Portal for Splunk**
+(`splunk.portal.axiom.co`, Transparent Mode) with zero Splunk ingest licence
+consumption.
+
+```sh
+# 30-second demo against the bundled synthetic enterprise Splunk estate
+./kit splunk-migrate demo --dual-ship --ocsf
+
+# Inspect your own read-only Splunk $SPLUNK_HOME/etc snapshot
+./kit splunk-migrate inspect /path/to/splunk/etc
+
+# Generate LyftData 3.0.2 jobs, Placement Groups, Axiom Portal cutover kit & MCP prompt
+./kit splunk-migrate generate /path/to/splunk/etc --out ./run/my-migration --dual-ship --ocsf
+
+# Validate every generated Job YAML/JSON offline against LyftData 3.0.2 DSL & hygiene rules
+./kit splunk-migrate verify ./run/my-migration
+
+# Live Run & Trace proof against the local LyftData v3.0.2 container (requires ./kit up; zero writes)
+./kit splunk-migrate test-run --ocsf
+```
+
+What it reads and produces:
+
+- **Deployment Server (`serverclass.conf` + `deployment-apps/`):** Resolves
+  Splunk `default/` < `local/` precedence and maps each `serverClass` to a
+  LyftData Placement Group (`placement/groups.json`, `placement/worker-rollout.md`).
+- **Forwarder inputs (`inputs.conf`):** Translates `monitor://`, `batch://`,
+  `WinEventLog://` (synthesising XPath queries from numeric whitelists and
+  blacklists), `udp://`/`tcp://`/`tcp-ssl://` syslog, `journald://`,
+  `script://` (`exec`), and `http://` (`http-server`) into verified LyftData
+  3.0.2 Jobs (`jobs/*.yaml` + `jobs/*.json`). Honestly flags unsupported
+  inputs (`splunktcp://9997`, `perfmon://`, `WinRegMon://`, `fschange://`) as
+  **RED** with replacement or phased-cutover guidance.
+- **Index-time vs. search-time split (`props.conf` + `transforms.conf`):**
+  Translates index-time `nullQueue` filters, `SEDCMD` masking, `TIME_PREFIX`/
+  `TIME_FORMAT` (converting Splunk `%3N` subsecond tokens to Rust chrono
+  `%3f`), and dynamic `_MetaData:Index`/`Sourcetype` routing into LyftData
+  actions. Leaves search-time knowledge objects (`EXTRACT-*`, `REPORT-*`,
+  `LOOKUP-*`, `EVAL-*`, `FIELDALIAS-*`) on the Splunk Search Head where Axiom
+  Portal Transparent Mode replicates them automatically.
+- **Outputs (`--output-mode`):**
+  - `axiom-ingest` *(default)*: `http-post` NDJSON to Axiom's native dataset
+    ingest endpoint (auto-upgrades jobs with dynamic mid-stream index routing
+    to Axiom's HEC endpoint so batches never mix datasets).
+  - `axiom-hec`: `splunk-hec` to `https://hec.<edge-domain>/services/collector/event`
+    with `disable-preflight: true`.
+  - `mock-siem`: local offline testing against this kit's `mock-siem`.
+  - `--dual-ship` / `--archive-s3`: emits parallel cutover Workflows cloning to
+    Axiom + legacy Splunk HEC (+ optional S3 Parquet archive).
+  - `--ocsf`: marks security streams for OCSF 1.8.0 normalisation so Axiom
+    Portal exposes `index=cim_<dataset>` for Splunk Enterprise Security.
+- **Agentic MCP refinement (`mcp/refinement-prompt.md`):** Bundles all
+  **AMBER** items (such as `SHOULD_LINEMERGE = true` multiline rules or script
+  paths) into a ready prompt for Claude Code / Codex over `./kit mcp --write`
+  so every rule is proven in **Run & Trace** before applying.
+
+**What it is not.** This tool targets Axiom's public ingest/HEC APIs and Axiom
+Portal for Splunk documentation; it is not an official Axiom or Splunk
+partnership, integration or certification. Live end-to-end delivery to Axiom
+requires your own Axiom account, API tokens and Splunk Search Head.
+
 ## Commands
 
 | Command | What it does |
@@ -209,6 +279,7 @@ upstream collection, normalisation and reduction stay as they are.
 | `./kit activate [--file PATH]` | Activate a licence or Portal activation token, then import the Catalog bundle |
 | `./kit run quickstart-local` | Deploy the Catalog Quickstart, read its file-store output back, write a receipt |
 | `./kit run cd4-public [--count N] [--seed S]` | Deploy the firewall reduction demo, publish the synthetic feed with the silence beat, read every destination back, write a receipt |
+| `./kit splunk-migrate <inspect\|generate\|verify\|demo\|test-run>` | Read Splunk Deployment Server & Forwarder configs, generate a `LyftData → Axiom → Axiom Portal for Splunk` migration bundle, and prove generated Jobs live in `Run & Trace` (`test-run`) |
 | `./kit gate` | Entitlement gate: create and apply every manifest the current edition can run |
 | `./kit down` | Stop everything; keep state, archive, mock readback and receipts |
 | `./kit reset --yes` | Remove the base kit containers and only the volumes `compose.yaml` declares (an explicit allowlist). It runs against `compose.yaml` alone, so nothing `compose.local.yaml` adds is touched |
@@ -286,8 +357,8 @@ prints: *needs a Community+ licence file at `secrets/community-plus-licence`*
 - `manifests/`, `schema/` — public manifests and their schemas.
 - `policy/` — the generated Community deny-list snapshot.
 - `services/` — mock HTTP receiver and the kit tools image.
-- `tools/` — the runner, synthetic generators, agent harness and gate (run
-  inside `kit-tools`).
+- `tools/` — the runner, synthetic generators, agent harness, Splunk migration kit (`tools/splunk_migrate/`) and gate.
+- `fixtures/` — synthetic Splunk Deployment Server & Forwarder sample estate for `./kit splunk-migrate demo`.
 - `scripts/` — image digest, bundle and hygiene checks, and the scripted
   agent-harness proof.
 - `tests/` — synthetic-data tests and the reset-scope test.

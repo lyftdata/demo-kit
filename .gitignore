@@ -8,4 +8,4 @@ run/*
 __pycache__/
 *.pyc
 
-local/
+/local/

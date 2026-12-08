@@ -15,7 +15,7 @@ Status on LyftData `v3.0.2` (GA; see [Known limits](#known-limits)):
 | Manifest | Edition | Status |
 |---|---|---|
 | `agent-harness` | Community (no licence) | **Ready:** proven end to end with a real MCP client on an unlicensed kit |
-| `quickstart-local` | Community+ | **P1-ready** |
+| `quickstart-local` | Community+ | **Ready:** proven under an Enterprise evaluation; Community+ fit pending |
 | `cd4-public` | Community+ | **Preview:** conservation and pause-to-alert proven under an Enterprise evaluation; Community+ fit pending |
 | `cd1-lite` | Community+ | **Blocked:** needs the seven-source security Catalog bundle |
 | `cd3-lite` | Community+ | **Not built yet** (no manifest); its silence monitor now ships in `cd4-public` |
@@ -218,7 +218,7 @@ upstream collection, normalisation and reduction stay as they are.
 | Manifest | Status | Flow | Edition |
 |---|---|---|---|
 | `agent-harness` | Ready | File drop → standalone Job (declarative) → mock SIEM; repaired by an MCP agent | Community (no licence) |
-| `quickstart-local` | P1-ready | Catalog `quickstart-file-store-roundtrip@3`: timer sample telemetry → cost-control decision → archive or retain JSONL file | Community+ (Workflow and Catalog) |
+| `quickstart-local` | Ready (Enterprise evaluation; Community+ fit pending) | Catalog `quickstart-file-store-roundtrip@3`: timer sample telemetry → cost-control decision → archive or retain JSONL file | Community+ (Workflow and Catalog) |
 | `cd4-public` | Preview | Synthetic PAN-OS file feed → OCSF normalise → topology → clone to Parquet archive and silence monitor → reduction classify → protected guard → retained to mock SIEM, filtered to an accounting file; silence alerts to mock webhook | Community+ (Workflow, JavaScript, Lua `let`, `s3` output) |
 | `cd1-lite` | Blocked (no manifest yet) | Seven-source coordinated security scenario | Community+; needs the seven-source security Catalog bundle |
 | `cd3-lite` | Not built (no manifest yet) | Silence, volume and missing-field monitors to the mock webhook | Community+ |

@@ -15,7 +15,7 @@ listed below.
 | Readiness probe (`kit-wait`) | `curlimages/curl:8.23.0` | `sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93` | registry index digest; multi-arch |
 | Object store | `rustfs/rustfs:1.0.6` | `sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a` | registry index digest; amd64 and arm64 |
 | Python base (mock HTTP, kit tools) | `python:3.12-slim-trixie` | `sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016` | registry index digest; multi-arch |
-| Parquet readback | `pyarrow==18.1.0` | wheel SHA-256 pinned in `services/kit-tools/requirements.txt` | `pip --require-hashes --only-binary=:all:` |
+| Parquet readback | `pyarrow==23.0.1` (CVE-2026-25087 fixed; was 18.1.0) | wheel SHA-256 pinned in `services/kit-tools/requirements.txt` | `pip --require-hashes --only-binary=:all:` |
 | Catalog bundle | `catalog/demo-bundle.json` | file SHA-256 in `catalog/demo-bundle.json.sha256` | `scripts/verify-catalog.sh` (also checks `catalog/PROVENANCE.json`) |
 | Security Catalog bundle | `catalog/security-bundle.json` | file SHA-256 in `catalog/security-bundle.json.sha256` | `scripts/verify-catalog.sh` (also checks `catalog/security-PROVENANCE.json`) |
 | MCP Inspector CLI (optional; only `scripts/agent-harness-mcp-proof.sh`) | `@modelcontextprotocol/inspector@0.17.2` via `npx` | npm version pin (`KIT_MCP_INSPECTOR` overrides) | not used by `./kit`; any MCP client works with `./kit mcp` |

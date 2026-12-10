@@ -1,4 +1,5 @@
 """Deployment, flow-counter and readiness helpers shared by the runner and the gate."""
+import sys
 import time
 
 from kitapi import ApiError, wait_for
@@ -43,15 +44,60 @@ def remove_named(api, name):
     wait_for(lambda: not deployments_named(api, name), 120, what=f"removal of deployment {name}")
 
 
+def _say(msg):
+    print(f"[kit] {msg}", file=sys.stderr, flush=True)
+
+
+def _slots(details):
+    p, lim = details.get("projected") or {}, details
+    return (f"{p.get('sources', '?')} of {lim.get('source_limit', '?')} source and "
+            f"{p.get('destinations', '?')} of {lim.get('destination_limit', '?')} destination slots")
+
+
 def create_plan_apply(api, name, workflow_ref):
     """Create + plan + apply. Returns (deployment_id, plan, apply_report).
 
-    Raises ApiError unchanged so callers can read license_feature_unsupported.
+    The licence caps active sources and destinations (Community 3/2, Community+ 7/5). If this apply would exceed
+    them because another kit scenario's deployment is still holding slots, that kit deployment is removed and the
+    apply retried (for up to a minute while admission catches up); if it would still exceed them, this unapplied deployment is removed and the run stops with
+    the slot counts. Other refusals raise ApiError unchanged so callers can read license_feature_unsupported.
     """
     dep = api.post("/api/deployments", {"name": name, "workflow_ref": workflow_ref,
                                         "target_group_name": GROUP, "desired_state": {}})
-    plan = api.post("/api/deployments/plan", {"deployment_id": dep["id"]})
-    report = api.post("/api/deployments/apply", {"deployment_id": dep["id"], "plan_hash": plan["plan_hash"]})
+
+    def plan_apply():
+        plan = api.post("/api/deployments/plan", {"deployment_id": dep["id"]})
+        return plan, api.post("/api/deployments/apply", {"deployment_id": dep["id"], "plan_hash": plan["plan_hash"]})
+
+    try:
+        plan, report = plan_apply()
+    except ApiError as exc:
+        if exc.json().get("code") != "connector_scope_limit_exceeded":
+            raise
+        others = [d for d in api.get("/api/deployments").get("deployments", [])
+                  if str(d.get("name", "")).startswith("kit-") and d.get("name") != name]
+        details = exc.json().get("details") or {}
+        if others:
+            _say(f"{name} would use {_slots(details)}: the licence's connector ceiling. Removing the other kit "
+                 f"scenario deployment(s) holding slots: {', '.join(d['name'] for d in others)}.")
+            for d in others:
+                remove_named(api, d["name"])
+            # Admission sees the freed slots a few seconds after the removal: retry for up to a minute.
+            for attempt in range(12):
+                try:
+                    plan, report = plan_apply()
+                    break
+                except ApiError as again:
+                    if again.json().get("code") != "connector_scope_limit_exceeded":
+                        raise
+                    details = again.json().get("details") or {}
+                    time.sleep(5)
+            else:
+                others = []
+        if not others:
+            remove(api, dep["id"])
+            raise SystemExit(f"[kit] {name} needs {_slots(details)}, more than this licence allows. Other Jobs or "
+                             "deployments are using connector slots: stop or remove them (Workloads), then run again.")
     return dep["id"], plan, report
 
 

@@ -160,7 +160,7 @@ def _build_actions(item: InputItem, options: GenerateOptions):
         }
     )
 
-    # 2. Index-time rules (in Splunk-safe order: filter nullQueue -> mask SEDCMD -> timestamp -> dynamic routing)
+    # 2. Index-time rules (in Splunk-safe order: filter nullQueue -> SEDCMD substitution -> timestamp -> dynamic routing)
     for rule in item.index_time_rules:
         if rule.kind == "nullqueue":
             src_field = rule.params.get("source_key") or "_raw"
@@ -209,7 +209,7 @@ def _build_actions(item: InputItem, options: GenerateOptions):
                 actions.append(
                     {
                         "java-script": {
-                            "description": f"Splunk {rule.name}: single-match masking on _raw before Axiom ingest.",
+                            "description": f"Splunk {rule.name}: single-match substitution on _raw before Axiom ingest.",
                             "merge": "overwrite",
                             "timeout-ms": 200,
                             "memory-limit-bytes": 4194304,
@@ -500,7 +500,8 @@ def _render_splunk_portal_setup(plan: MigrationPlan, options: GenerateOptions):
         "",
         "> **Scope note:** This guide targets Axiom's public ingest/HEC endpoints and **Axiom Portal for Splunk**",
         "> (`splunk.portal.axiom.co:443`). It is an independent migration kit shipped in `lyftdata/demo-kit`, not",
-        "> an official Axiom or Splunk certification or endorsement.",
+        "> an official Axiom or Splunk certification or endorsement. Axiom and Splunk are trademarks of their",
+        "> respective owners.",
         "",
         "## 1. Prerequisites",
         "",
@@ -543,7 +544,7 @@ def _render_splunk_portal_setup(plan: MigrationPlan, options: GenerateOptions):
         "- **Keep search-time knowledge objects on your Search Head:** Lookups, tags, eventtypes, `EXTRACT-*`, `REPORT-*`, `EVAL-*`, `FIELDALIAS-*`, and data models stay where they are — Transparent Mode replicates the Search Head's knowledge bundle automatically.",
         "- **Quote dotted Axiom/OCSF field names in SPL:** e.g. `\"service.name\"=frontend` or `\"user.name\"=alice`.",
         "- **Pushdown vs. Search-Head commands:** Filters, projections, `stats`, `timechart`, `chart`, `top`, `rare`, and `tstats` push down natively to Axiom; `rex`, `eval`, `dedup`, and `transaction` run on the Search Head over returned events (keep time ranges and filters tight to respect provider response budgets).",
-        "- **Splunk Enterprise Security (OCSF -> CIM):** When security streams are normalized to OCSF in LyftData, Axiom Portal automatically exposes `index=cim_<dataset>` mapped to Splunk CIM data models for ES correlation searches and ESCU detections.",
+        "- **Splunk Enterprise Security (OCSF -> CIM):** When security streams are normalized to OCSF in LyftData, Axiom documents that Axiom Portal exposes `index=cim_<dataset>` mapped to Splunk CIM data models for ES correlation searches and ESCU detections.",
         "",
         "## 4. Phased Zero-Risk Cutover Sequence",
         "",
@@ -584,7 +585,7 @@ def _render_mcp_refinement_prompt(plan: MigrationPlan):
         "For each migration item below:",
         "1. Read the generated Job YAML under jobs/<job_name>.yaml and inspect the Amber/Red notes.",
         "2. Run a transient `job_test_run` (Run & Trace; outputs suppressed) against representative sample logs.",
-        "3. Verify `_time`, `host`, `source`, `sourcetype`, `index`, nullQueue drops, SEDCMD masking, and multiline boundaries produce 0 warnings.",
+        "3. Verify `_time`, `host`, `source`, `sourcetype`, `index`, nullQueue drops, SEDCMD substitutions, and multiline boundaries produce 0 warnings.",
         "4. Present the exact YAML diff and `Plan` before asking a human to `Apply`.",
         "",
         "Items requiring refinement / review:",

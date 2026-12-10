@@ -206,10 +206,18 @@ Deployment Server or Forwarder `$SPLUNK_HOME/etc` directory.
 
 It targets the architecture where **local LyftData Edge Workers + Control
 Plane** replace Splunk Universal/Heavy Forwarders and Deployment Server,
-streaming parsed/filtered/masked data into **Axiom datasets**, while existing
-Splunk Search Heads query Axiom via **Axiom Portal for Splunk**
-(`splunk.portal.axiom.co`, Transparent Mode) with zero Splunk ingest licence
-consumption.
+streaming parsed and filtered data, with unwanted fields removed, into
+**Axiom datasets**, while existing Splunk Search Heads query Axiom via **Axiom
+Portal for Splunk** (`splunk.portal.axiom.co`, Transparent Mode), which Axiom
+documents as not consuming Splunk ingest licence.
+
+**Editions.** Generated standalone Jobs that use only Community connectors run
+on the free Community edition. Syslog, journald and Windows Event Log inputs,
+the cutover Workflows (`--dual-ship`, `--archive-s3`) and the JavaScript action
+for single-match `SEDCMD` rules need a signed licence (free Community+ or
+higher). Running the Jobs on external edge Workers, as the placement plan
+assumes, needs Growth or higher: Community and Community+ run the built-in
+Worker only.
 
 ```sh
 # 30-second demo against the bundled synthetic enterprise Splunk estate
@@ -241,12 +249,13 @@ What it reads and produces:
   inputs (`splunktcp://9997`, `perfmon://`, `WinRegMon://`, `fschange://`) as
   **RED** with replacement or phased-cutover guidance.
 - **Index-time vs. search-time split (`props.conf` + `transforms.conf`):**
-  Translates index-time `nullQueue` filters, `SEDCMD` masking, `TIME_PREFIX`/
+  Translates index-time `nullQueue` filters, `SEDCMD` substitutions, `TIME_PREFIX`/
   `TIME_FORMAT` (converting Splunk `%3N` subsecond tokens to Rust chrono
   `%3f`), and dynamic `_MetaData:Index`/`Sourcetype` routing into LyftData
   actions. Leaves search-time knowledge objects (`EXTRACT-*`, `REPORT-*`,
-  `LOOKUP-*`, `EVAL-*`, `FIELDALIAS-*`) on the Splunk Search Head where Axiom
-  Portal Transparent Mode replicates them automatically.
+  `LOOKUP-*`, `EVAL-*`, `FIELDALIAS-*`) on the Splunk Search Head, which
+  keeps applying them through Axiom Portal's Transparent Mode (as Axiom
+  documents it).
 - **Outputs (`--output-mode`):**
   - `axiom-ingest` *(default)*: `http-post` NDJSON to Axiom's native dataset
     ingest endpoint (auto-upgrades jobs with dynamic mid-stream index routing
@@ -255,9 +264,11 @@ What it reads and produces:
     with `disable-preflight: true`.
   - `mock-siem`: local offline testing against this kit's `mock-siem`.
   - `--dual-ship` / `--archive-s3`: emits parallel cutover Workflows cloning to
-    Axiom + legacy Splunk HEC (+ optional S3 Parquet archive).
-  - `--ocsf`: marks security streams for OCSF 1.8.0 normalisation so Axiom
-    Portal exposes `index=cim_<dataset>` for Splunk Enterprise Security.
+    Axiom + legacy Splunk HEC (+ optional S3 Parquet archive). Workflows need
+    Community+ or higher.
+  - `--ocsf`: marks security streams for OCSF 1.8.0 normalisation, for Axiom
+    Portal's documented OCSF-to-CIM mapping (`index=cim_<dataset>`) for Splunk
+    Enterprise Security.
 - **Agentic MCP refinement (`mcp/refinement-prompt.md`):** Bundles all
   **AMBER** items (such as `SHOULD_LINEMERGE = true` multiline rules or script
   paths) into a ready prompt for Claude Code / Codex over `./kit mcp --write`
@@ -267,6 +278,8 @@ What it reads and produces:
 Portal for Splunk documentation; it is not an official Axiom or Splunk
 partnership, integration or certification. Live end-to-end delivery to Axiom
 requires your own Axiom account, API tokens and Splunk Search Head.
+Axiom and Splunk are trademarks of their respective owners; they are named here
+only to identify the systems this tool reads from and writes to.
 
 ## Commands
 

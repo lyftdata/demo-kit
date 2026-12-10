@@ -384,7 +384,7 @@ def _analyze_props_and_transforms(bundle: SplunkConfigBundle, sourcetype, scope,
             )
         )
 
-    # 3. SEDCMD masking / substitution
+    # 3. SEDCMD substitution
     for key, sv in props.items_by_prefix("SEDCMD-"):
         parsed_sed = parse_sedcmd(sv.value)
         if parsed_sed:

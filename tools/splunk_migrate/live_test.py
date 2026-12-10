@@ -143,9 +143,9 @@ def cmd_test_run(args):
             "observed": len(nginx_events),
         },
         {
-            "name": f"SEDCMD-mask-email redacted {NGINX_EXPECTED['expected_masked_emails']} emails with 0 leaks",
+            "name": f"SEDCMD-mask-email substitution replaced {NGINX_EXPECTED['expected_masked_emails']} emails with 0 leaks",
             "passed": masked_count == NGINX_EXPECTED["expected_masked_emails"] and not leaked_emails,
-            "observed": {"masked": masked_count, "leaked": leaked_emails},
+            "observed": {"replaced": masked_count, "leaked": leaked_emails},
         },
         {
             "name": "TIME_PREFIX + TIME_FORMAT parsed all 6 timestamps to UTC RFC 3339",
@@ -285,7 +285,7 @@ def cmd_test_run(args):
     _log(f"LyftData {ver} | Licence: {lic_label}")
     _log(
         f"Case 1 (nginx:plus:access): {len(NGINX_LINES)} in -> {len(nginx_events)} out "
-        f"(4 nullQueue dropped, {masked_count} emails masked, 6 UTC _time parsed, "
+        f"(4 nullQueue dropped, {masked_count} emails replaced, 6 UTC _time parsed, "
         f"{len(nginx_errors)} errors, {len(nginx_warnings)} warnings)"
     )
     _log(

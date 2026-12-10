@@ -15,8 +15,8 @@ Status on LyftData `v3.0.2` (GA; see [Known limits](#known-limits)):
 | Manifest | Edition | Status |
 |---|---|---|
 | `agent-harness` | Community (no licence) | **Ready:** proven end to end with a real MCP client on an unlicensed kit |
-| `quickstart-local` | Community+ | **Ready:** proven under an Enterprise evaluation; Community+ fit pending |
-| `cd4-public` | Community+ | **Preview:** conservation and pause-to-alert proven under an Enterprise evaluation; Community+ fit pending |
+| `quickstart-local` | Community+ | **Ready:** proven under Community+ |
+| `cd4-public` | Community+ | **Ready:** proven under Community+ |
 | `cd1-lite` | Community+ | **Blocked:** needs the seven-source security Catalog bundle |
 | `cd3-lite` | Community+ | **Not built yet** (no manifest); its silence monitor now ships in `cd4-public` |
 
@@ -302,8 +302,8 @@ only to identify the systems this tool reads from and writes to.
 | Manifest | Status | Flow | Edition |
 |---|---|---|---|
 | `agent-harness` | Ready | File drop → standalone Job (declarative) → mock SIEM; repaired by an MCP agent | Community (no licence) |
-| `quickstart-local` | Ready (Enterprise evaluation; Community+ fit pending) | Catalog `quickstart-file-store-roundtrip@3`: timer sample telemetry → cost-control decision → archive or retain JSONL file | Community+ (Workflow and Catalog) |
-| `cd4-public` | Preview | Synthetic PAN-OS file feed → OCSF normalise → topology → clone to Parquet archive and silence monitor → reduction classify → protected guard → retained to mock SIEM, filtered to an accounting file; silence alerts to mock webhook | Community+ (Workflow, JavaScript, Lua `let`, `s3` output) |
+| `quickstart-local` | Ready (proven under Community+) | Catalog `quickstart-file-store-roundtrip@3`: timer sample telemetry → cost-control decision → archive or retain JSONL file | Community+ (Workflow and Catalog) |
+| `cd4-public` | Ready (proven under Community+) | Synthetic PAN-OS file feed → OCSF normalise → topology → clone to Parquet archive and silence monitor → reduction classify → protected guard → retained to mock SIEM, filtered to an accounting file; silence alerts to mock webhook | Community+ (Workflow, JavaScript, Lua `let`, `s3` output) |
 | `cd1-lite` | Blocked (no manifest yet) | Seven-source coordinated security scenario | Community+; needs the seven-source security Catalog bundle |
 | `cd3-lite` | Not built (no manifest yet) | Silence, volume and missing-field monitors to the mock webhook | Community+ |
 
@@ -346,9 +346,8 @@ prints: *needs a Community+ licence file at `secrets/community-plus-licence`*
 
 ## Known limits
 
-- **Community+ fit is not proven yet.** No Community+ licence was available.
-  Development runs of the Community+ demos use an Enterprise evaluation
-  licence, and every receipt says so.
+- **Community+ fit is proven** by `./kit gate` under a Community+ licence.
+  Every receipt records the licence its run used.
 - **`job_test_run` needs the write tier.** The `read_only` tier cannot run a
   Job, so in the agent harness the first look at the rows themselves is a
   transient test run at the write tier (outputs suppressed).

@@ -4,7 +4,7 @@
   "version": 1,
   "title": "Quickstart: observability cost control, local file store",
   "status": "ready",
-  "status_label": "ready: proven under an Enterprise evaluation; Community+ fit pending",
+  "status_label": "ready: proven under Community+",
   "required_edition": "community-plus",
   "community_clean": false,
   "edition_note": "Workflows and the Catalog need a signed licence (Community+ or higher). The workflow's own steps are declarative.",

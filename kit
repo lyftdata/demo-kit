@@ -239,7 +239,7 @@ cmd_run() {
       tools run quickstart-local "$@"
       ;;
     cd4-public)
-      say "cd4-public is a $(manifest_status cd4-public)"
+      say "cd4-public: $(manifest_status cd4-public)"
       local run_id
       run_id=$(tools prepare cd4-public)
       tools feed cd4-public --run-id "$run_id" "$@" || die "The synthetic feed failed; see run/$run_id/."

@@ -58,7 +58,9 @@ def kit_blueprints():
     feed = {
         "name": "kit-panos-file-feed",
         "description": "Streams synthetic PAN-OS JSON batches from the kit's file drop (keeps watching for new files).",
-        "input": {"files": {"path": DROP_DIR + "/*.jsonl", "payload-mode": "json", "start-at-beginning": True,
+        # start-at-beginning false (the default): after a restart the input resumes from its saved offsets instead of
+        # reading the drop again. Each run publishes new run-named files and ./kit retires older ones first.
+        "input": {"files": {"path": DROP_DIR + "/*.jsonl", "payload-mode": "json", "start-at-beginning": False,
                             "glob-minimum-cooldown": 250}},
         "actions": [],
         "output": CH_OUT,

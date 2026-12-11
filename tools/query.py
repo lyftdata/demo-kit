@@ -128,7 +128,7 @@ def cmd_query(args):
         print(f"  distinct event ids  {len(ids)}")
         print(f"  id sets equal       {ids == expected}")
         if len(rows) > len(ids):
-            print(f"  note: {len(rows) - len(ids)} rows repeat an event id (a file source re-read after a restart)")
+            print(f"  note: {len(rows) - len(ids)} rows repeat an event id (the run's records were archived more than once)")
         sql(f"SELECT count(*), count(DISTINCT metadata.uid) FROM read_parquet('{S3_URL}') WHERE {where}")
     elif args.what == "classes":
         _, rows = run_rows(run_id)

@@ -59,7 +59,7 @@ def create_plan_apply(api, name, workflow_ref):
 
     The licence caps active sources and destinations (Community 3/2, Community+ 7/5). If this apply would exceed
     them because another kit scenario's deployment is still holding slots, that kit deployment is removed and the
-    apply retried (for up to a minute while admission catches up); if it would still exceed them, this unapplied deployment is removed and the run stops with
+    apply retried (for up to 3 minutes while admission catches up); if it would still exceed them, this unapplied deployment is removed and the run stops with
     the slot counts. Other refusals raise ApiError unchanged so callers can read license_feature_unsupported.
     """
     dep = api.post("/api/deployments", {"name": name, "workflow_ref": workflow_ref,
@@ -82,8 +82,8 @@ def create_plan_apply(api, name, workflow_ref):
                  f"scenario deployment(s) holding slots: {', '.join(d['name'] for d in others)}.")
             for d in others:
                 remove_named(api, d["name"])
-            # Admission sees the freed slots a few seconds after the removal: retry for up to a minute.
-            for attempt in range(12):
+            # Admission can take a minute or more to see the freed slots after a removal: retry for up to 3 minutes.
+            for attempt in range(36):
                 try:
                     plan, report = plan_apply()
                     break

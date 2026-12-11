@@ -48,7 +48,7 @@
  "dependencies": [
   "Reads a cd4-public run (the latest by default, or --run-id): run ./kit run cd4-public first.",
   "./kit query objects|count|classes|raw reads s3://kit-archive/cd4-public/ from the kit's local object store with pyarrow (pinned in kit-tools) and prints the DuckDB SQL equivalent of each query.",
-  "Every cd4-public run archives under the same synthetic dates, so a run's rows are selected by its event ids; a file source that re-reads its drop after a restart can archive a run twice, which the receipt reports."
+  "Every cd4-public run archives under the same synthetic dates, so a run's rows are selected by its event ids; if a run's records are archived more than once, the receipt reports the repeated ids and fails."
  ],
  "assertions": [
   "archive objects sit under dt=/hour= partitions for every row of the run",

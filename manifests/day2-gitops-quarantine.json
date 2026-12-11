@@ -1,0 +1,31 @@
+{
+  "schema": "demo-manifest/v1",
+  "id": "day2-gitops-quarantine",
+  "version": 1,
+  "title": "Day-2 operations: a Workflow managed as code (GitOps) and a quarantine lane for drifted records",
+  "status": "preview",
+  "status_label": "preview: quarantine proven under Community+; the GitOps beat needs an edition with GitOps",
+  "required_edition": "community-plus",
+  "community_clean": false,
+  "edition_note": "Community+: the Workflow and its native-DSL contract gate. GitOps (Beta): the 3.0.2 CLI refuses it unless the Server reports a licensed edition, so on Community+ the same gitops/ spec is published through the Workflows API and the receipt says the GitOps beat did not run. Audit forwarding needs the advanced set and is not part of this manifest.",
+  "workflow": {"ref": "kit-contract-check-quarantine@1", "owner": "kit"},
+  "sources": [
+    {"id": "records-drop", "connector": "files", "path": "/kit/input/day2/*.jsonl"}
+  ],
+  "destinations": [
+    {"id": "accepted", "connector": "file", "path": "/tmp/kit/day2/accepted.jsonl"},
+    {"id": "quarantine", "connector": "file", "path": "/tmp/kit/day2/quarantine.jsonl"}
+  ],
+  "catalog": [],
+  "datagen": {"kind": "kit-fixture", "fixture": "fixtures/day2/records.jsonl", "records": 2, "min_events": 2},
+  "dependencies": [
+    "gitops/: lyftdata-gitops.yaml and workflows/contract-check-quarantine.workflow.yaml (name, version, status, published, manifest), driven by ./kit gitops validate | plan | apply through the real CLI.",
+    "Kit blueprints kit-day2-file-feed@1 and kit-contract-gate@1 (native DSL: add with a condition), published by ./kit run before the spec is planned.",
+    "Two fixture records: one valid, one drifted (latency_ms renamed to latency and retyped as a string)."
+  ],
+  "assertions": [
+    "where GitOps is available: git-ops validate is valid; plan -> apply -> plan again is a no-op",
+    "accepted rows = 1 (the valid record) and quarantine rows = 1 (the drifted record), with exact id-set equality and no record in both",
+    "every quarantined row carries the contract-check reason"
+  ]
+}

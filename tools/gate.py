@@ -30,6 +30,7 @@ from datetime import datetime
 import agent_harness
 import cd4_public
 import confirmed_http
+import day2
 import deploy
 import runner
 from kitapi import SAST, Api, ApiError, now_sast
@@ -41,9 +42,11 @@ COMMUNITY_PLUS_FILE = "secrets/community-plus-licence"
 COMMUNITY_PLUS_BLOCKER = (f"Community+ fit NOT PROVEN: needs a Community+ licence file at {COMMUNITY_PLUS_FILE} "
                           f"(./kit activate --file {COMMUNITY_PLUS_FILE}, then ./kit gate)")
 RUN_DEPLOYMENT = {"quickstart-local": "kit-quickstart-local", "cd4-public": "kit-cd4-public",
-                  "cd4-archive-query": "kit-cd4-public", "confirmed-http": "kit-confirmed-http"}
+                  "cd4-archive-query": "kit-cd4-public", "confirmed-http": "kit-confirmed-http",
+                  "day2-gitops-quarantine": "kit-day2-quarantine"}
 # Kit-owned Workflows: name -> the module that publishes it (missing_catalog_parts, publish_workflow).
-KIT_WORKFLOWS = {"kit-cd4-public": cd4_public, "kit-confirmed-http-intake": confirmed_http}
+KIT_WORKFLOWS = {"kit-cd4-public": cd4_public, "kit-confirmed-http-intake": confirmed_http,
+                 "kit-contract-check-quarantine": day2}
 
 
 def _blueprint_index(api):
@@ -192,6 +195,8 @@ def gate_manifest(api, m, deny):
         deploy.remove_named(api, name)
     except ApiError as exc:
         fail(f"API error: {exc}")
+    except SystemExit as exc:   # e.g. the connector ceiling, from deploy.create_plan_apply
+        fail(str(exc))
     return result
 
 
@@ -203,6 +208,10 @@ def cmd_gate(_args):
     policy = json.loads((REPO / "policy/community-deny-list.json").read_text())
     deny = set(policy["feature_ids"])
     manifests = [json.loads(p.read_text()) for p in sorted((REPO / "manifests").glob("*.json"))]
+    if signed:
+        # Start from a clean slate: every kit scenario's run deployment holds connector slots.
+        for name in sorted(set(RUN_DEPLOYMENT.values())):
+            deploy.remove_named(api, name)
     results = []
     for m in manifests:
         if "job" in m:

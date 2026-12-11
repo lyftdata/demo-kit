@@ -1,0 +1,16 @@
+# GitOps manifest for the day2-gitops-quarantine scenario (GitOps is Beta in LyftData 3.0.x).
+# LyftData does not pull from Git: the CLI reads this manifest and the files it includes, and sends them to the
+# Server to validate, plan or apply. The source block is provenance only; ./kit gitops fills commit_sha from this
+# repository's current commit.
+#   ./kit gitops validate | plan | apply
+schema_version: v1
+source:
+  repo: https://github.com/lyftdata/demo-kit
+  ref: refs/heads/main
+  generated_by: demo-kit
+scope:
+  tenant_id: default
+includes:
+  - kind: workflow
+    paths:
+      - workflows/contract-check-quarantine.workflow.yaml

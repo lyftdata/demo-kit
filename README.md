@@ -19,6 +19,7 @@ Status on LyftData `v3.0.2` (GA; see [Known limits](#known-limits)):
 | `cd4-public` | Community+ | **Ready:** proven under Community+ |
 | `cd4-archive-query` | Community+ | **Ready:** proven under Community+ |
 | `confirmed-http` | Community+ | **Ready:** proven under Community+ |
+| `day2-gitops-quarantine` | Community+ | **Preview:** quarantine proven under Community+; the GitOps beat needs an edition with GitOps |
 | `cd1-lite` | Community+ | **Blocked:** needs the seven-source security Catalog bundle |
 | `cd3-lite` | Community+ | **Not built yet** (no manifest); its silence monitor now ships in `cd4-public` |
 
@@ -310,6 +311,8 @@ curl -s http://127.0.0.1:3512/health                 # {"ok": true}
 | `./kit run cd4-public [--count N] [--seed S]` | Deploy the firewall reduction demo, publish the synthetic feed with the silence beat, read every destination back, write a receipt |
 | `./kit query <objects\|count\|classes\|raw> [EVENT_ID] [--run-id ID]` | Read the cd4-public Parquet archive in place (pyarrow over the local object store): partitions, counts, rows by OCSF class, or one event's original record; each prints its DuckDB SQL equivalent |
 | `./kit run cd4-archive-query [--run-id ID]` | Prove a cd4-public run's archive in place: dt=/hour= partitions, exact event ids, class totals, the raw record back out, and the run's silence alert; write a receipt |
+| `./kit run day2-gitops-quarantine` | GitOps validate → plan → apply → plan (no-op) of the `gitops/` Workflow where the licence has GitOps (otherwise the same spec is published through the Workflows API, and the receipt says so), then one valid and one drifted record: accepted and quarantine lanes read back into a receipt |
+| `./kit gitops <validate\|plan\|apply> [--json]` | The real `lyftdata git-ops` CLI on `gitops/` (see `gitops/README.md`) |
 | `./kit run confirmed-http` | Deploy the confirmed intake (gate → accept / reply) on `127.0.0.1:3392/orders`, send the 7 requests in `fixtures/confirmed-http/requests.json`, read the record store back, write a receipt; the deployment stays up for your own requests |
 | `./kit splunk-migrate <inspect\|generate\|verify\|demo\|test-run>` | Read Splunk Deployment Server & Forwarder configs, generate a `LyftData → Axiom → Axiom Portal for Splunk` migration bundle, and prove generated Jobs live in `Run & Trace` (`test-run`) |
 | `./kit gate` | Entitlement gate: create and apply every manifest the current edition can run |
@@ -325,6 +328,7 @@ curl -s http://127.0.0.1:3512/health                 # {"ok": true}
 | `cd4-public` | Ready (proven under Community+) | Synthetic PAN-OS file feed → OCSF normalise → topology → clone to Parquet archive and silence monitor → reduction classify → protected guard → retained to mock SIEM, filtered to an accounting file; silence alerts to mock webhook | Community+ (Workflow, JavaScript, Lua `let`, `s3` output) |
 | `cd4-archive-query` | Ready (proven under Community+) | Reads a `cd4-public` run's Parquet archive back in place (`./kit query`): partitions, exact ids, classes, the original record, and the silence alert | Community+ (same Workflow as `cd4-public`) |
 | `confirmed-http` | Ready (proven under Community+) | HTTP Server (`wait-for-workflow`, 8 s deadline) → gate (auth, validate, route) → accept: store the order in the record store (fsync, then 201 with a receipt) → `response-complete` 202, or 503 with `Retry-After: 5`; reply: 401 / 400 / 204. The record store (`services/record-store`, host port 3393) is a demo system-of-record, not a LyftData component. Known 3.0.2 gap: the 503 at the listener deadline carries no `Retry-After` | Community+ (Workflow, JavaScript, HTTP Server, `call`, `response-complete`) |
+| `day2-gitops-quarantine` | Preview (quarantine proven under Community+) | `gitops/` Workflow spec (validated, planned and applied by the `lyftdata git-ops` CLI where the licence has GitOps) → file drop → native-DSL contract gate → valid records to `/tmp/kit/day2/accepted.jsonl`, drifted ones (with `quarantine_reason`) to `/tmp/kit/day2/quarantine.jsonl`. The 3.0.2 CLI refuses GitOps on Community+ | Community+ (Workflow, native DSL); GitOps beat: an edition with GitOps |
 | `cd1-lite` | Blocked (no manifest yet) | Seven-source coordinated security scenario | Community+; needs the seven-source security Catalog bundle |
 | `cd3-lite` | Not built (no manifest yet) | Silence, volume and missing-field monitors to the mock webhook | Community+ |
 

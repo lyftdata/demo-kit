@@ -20,6 +20,23 @@ KIT_VOLUMES=(cli-home file-store input-drop lyftdata-state mock-siem-data mock-w
 tools() { dc run --rm -T -e KIT_LICENCE_SOURCE="$licence_source" kit-tools "$@"; }
 say() { printf '[kit] %s\n' "$*" >&2; }
 die() { say "$*"; exit 1; }
+# The real lyftdata git-ops CLI on gitops/ (validate | plan | apply [--json]). The manifest is rendered with this
+# repository's commit as provenance; LyftData does not pull from Git.
+gitops_cli() {
+  local verb=$1 render sha rc
+  shift
+  render=$(mktemp -d)
+  cp -R "$root/gitops/." "$render/"
+  sha=$(git -C "$root" rev-parse HEAD 2>/dev/null || true)
+  awk -v sha="$sha" '{ print } /^  ref: / { if (sha != "") print "  commit_sha: " sha }' \
+    "$root/gitops/lyftdata-gitops.yaml" > "$render/lyftdata-gitops.yaml"
+  chmod -R a+rX "$render"
+  rc=0
+  dc run --rm -T -v "$render:/kit/gitops:ro" --entrypoint lyftdata catalog-init \
+    git-ops "$verb" --manifest /kit/gitops/lyftdata-gitops.yaml --tenant default --environment default "$@" || rc=$?
+  rm -rf "$render"
+  return "$rc"
+}
 
 usage() {
   cat >&2 <<'EOF'
@@ -41,6 +58,12 @@ usage: ./kit <command>
   run confirmed-http       answer HTTP callers only once the record store has the
                            data: deploy the gate/accept/reply Workflow on :3392,
                            send the 7 requests, read the store back, write a receipt
+  run day2-gitops-quarantine
+                           GitOps validate -> plan -> apply -> plan (no-op) of the
+                           gitops/ Workflow, then one valid and one drifted record:
+                           accepted and quarantine lanes read back into a receipt
+  gitops <validate|plan|apply> [--json]
+                           the real lyftdata git-ops CLI on gitops/
   run cd4-public [--count N] [--seed S]
                            deploy the firewall reduction demo, publish the synthetic
                            PAN-OS feed (pausing one firewall for the silence alert),
@@ -262,6 +285,22 @@ cmd_run() {
       say "confirmed-http: $(manifest_status confirmed-http)"
       tools run-confirmed-http "$@"
       ;;
+    day2-gitops-quarantine)
+      say "day2-gitops-quarantine: $(manifest_status day2-gitops-quarantine)"
+      tools prepare-day2 >/dev/null
+      local probe
+      probe=$(gitops_cli validate --json 2>&1) || true
+      if printf '%s' "$probe" | grep -q 'not available in Community Edition'; then
+        say "GitOps: the 3.0.2 CLI refuses this licence (\"GitOps is not available in Community Edition\")."
+        say "Publishing the same gitops/ Workflow spec through the Workflows API; the GitOps beat needs an edition with GitOps."
+        tools publish-day2 >/dev/null
+        tools run-day2 "$@"
+      else
+        { printf '### validate\n%s\n' "$probe"
+          for verb in plan apply plan; do printf '### %s\n' "$verb"; gitops_cli "$verb" --json 2>&1 || true; done
+        } | tools run-day2 --gitops-stdin "$@"
+      fi
+      ;;
     *) die "No runner for $manifest" ;;
   esac
 }
@@ -285,6 +324,10 @@ case "${1:-}" in
   splunk-migrate) shift; cmd_splunk_migrate "$@" ;;
   gate) login; tools gate ;;
   query) shift; tools query "$@" ;;
+  gitops)
+    shift
+    case "${1:-}" in validate|plan|apply) ;; *) die "usage: ./kit gitops <validate|plan|apply> [--json]" ;; esac
+    login; tools prepare-day2 >/dev/null; gitops_cli "$@" ;;
   status) dc ps; if [ -n "$(dc ps -q lyftdata 2>/dev/null)" ]; then tools status; fi ;;
   down) dc --profile tools down --remove-orphans ;;
   reset) shift; cmd_reset "$@" ;;

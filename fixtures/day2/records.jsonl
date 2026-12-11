@@ -1,0 +1,2 @@
+{"record_id":"day2-{run}-valid","service":"checkout-api","signal":"request","latency_ms":42,"status":200,"expect_lane":"accepted"}
+{"record_id":"day2-{run}-drift","service":"checkout-api","signal":"request","latency":"42ms","status":"200","expect_lane":"quarantine"}

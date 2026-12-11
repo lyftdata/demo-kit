@@ -1,0 +1,74 @@
+{
+  "name": "kit-contract-check-quarantine",
+  "version": 1,
+  "summary": "Records from the kit's file drop pass one contract gate; valid records are accepted, drifted ones quarantined.",
+  "status": "published",
+  "published": true,
+  "manifest": {
+    "workflow": "kit-contract-check-quarantine",
+    "version": 1,
+    "display_name": "Contract check and quarantine",
+    "summary": "Records from the kit's file drop pass one contract gate; valid records are accepted, drifted ones quarantined.",
+    "labels": {
+      "category": "demo-kit",
+      "manifest": "day2-gitops-quarantine"
+    },
+    "imports": [
+      "blueprints/kit-day2-file-feed@1 as feed",
+      "blueprints/kit-contract-gate@1 as gate",
+      "builtins/blueprints/builtin-log@3 as accepted_log",
+      "builtins/blueprints/builtin-log@3 as quarantine_log"
+    ],
+    "steps": [
+      {
+        "id": "feed",
+        "uses": "feed",
+        "out": "channel:kit-day2-raw"
+      },
+      {
+        "id": "gate",
+        "uses": "gate",
+        "in": "channel:kit-day2-raw",
+        "out": {
+          "accepted": "channel:kit-day2-accepted",
+          "quarantine": "channel:kit-day2-quarantine"
+        },
+        "dispatch": {
+          "mode": "conditional",
+          "router-field": "route",
+          "routes": {
+            "valid": [
+              "accepted"
+            ],
+            "quarantine": [
+              "quarantine"
+            ]
+          },
+          "default": [
+            "quarantine"
+          ]
+        }
+      },
+      {
+        "id": "accepted",
+        "uses": "accepted_log",
+        "in": "channel:kit-day2-accepted",
+        "params": {
+          "path": "/tmp/kit/day2/accepted.jsonl",
+          "create_directories": true,
+          "truncate": false
+        }
+      },
+      {
+        "id": "quarantine",
+        "uses": "quarantine_log",
+        "in": "channel:kit-day2-quarantine",
+        "params": {
+          "path": "/tmp/kit/day2/quarantine.jsonl",
+          "create_directories": true,
+          "truncate": false
+        }
+      }
+    ]
+  }
+}

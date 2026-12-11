@@ -37,10 +37,12 @@ class RepoReadPermsTest(unittest.TestCase):
         finally:
             os.umask(old)
 
-    def test_kit_preflight_runs_it(self):
+    def test_kit_up_and_activate_both_run_it(self):
         kit = (ROOT / "kit").read_text()
-        preflight = kit[kit.index("preflight() {"):kit.index("\n}\n", kit.index("preflight() {"))]
-        self.assertIn("scripts/repo_read_perms.py", preflight)
+        body = lambda name: kit[kit.index(name + "() {"):kit.index("\n}\n", kit.index(name + "() {"))]  # noqa: E731
+        self.assertIn("scripts/repo_read_perms.py", body("fix_read_perms"))
+        self.assertIn("fix_read_perms", body("preflight"))       # ./kit up
+        self.assertIn("fix_read_perms", body("cmd_activate"))    # ./kit activate imports the Catalog bundles
 
 
 if __name__ == "__main__":

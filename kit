@@ -137,6 +137,13 @@ image() { sed -n 's/^x-lyftdata-image: &lyftdata-image //p' compose.yaml; }
 
 port_free() { ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
+# The containers read the repository as non-root users: undo a restrictive clone umask (never secrets/).
+fix_read_perms() {
+  local fixed
+  fixed=$(python3 -I "$root/scripts/repo_read_perms.py" "$root") || die "Could not make the kit's files readable."
+  [ "$fixed" = 0 ] || say "Made $fixed kit paths readable by the kit's containers (the clone's umask was restrictive)."
+}
+
 preflight() {
   command -v docker >/dev/null || die "Docker is required."
   docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required."
@@ -144,10 +151,7 @@ preflight() {
   local free_kb
   free_kb=$(df -Pk . | awk 'NR==2 {print $4}')
   [ "$free_kb" -ge $((5 * 1024 * 1024)) ] || die "Less than 5 GiB free on this filesystem."
-  # The containers read the repository as non-root users: undo a restrictive clone umask (never secrets/).
-  local fixed
-  fixed=$(python3 -I "$root/scripts/repo_read_perms.py" "$root") || die "Could not make the kit's files readable."
-  [ "$fixed" = 0 ] || say "Made $fixed kit paths readable by the kit's containers (the clone's umask was restrictive)."
+  fix_read_perms
   scripts/verify-catalog.sh
   if [ "${KIT_OFFLINE:-0}" = 1 ]; then
     say "KIT_OFFLINE=1: skipping the online image digest check."
@@ -216,6 +220,7 @@ cmd_up() {
 
 cmd_activate() {
   ensure_local_files
+  fix_read_perms   # the Catalog import after activation reads catalog/ as a non-root user
   login
   if [ "${1:-}" = --file ]; then
     [ -r "${2:-}" ] || die "Licence file is not readable."

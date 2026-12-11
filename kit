@@ -144,6 +144,10 @@ preflight() {
   local free_kb
   free_kb=$(df -Pk . | awk 'NR==2 {print $4}')
   [ "$free_kb" -ge $((5 * 1024 * 1024)) ] || die "Less than 5 GiB free on this filesystem."
+  # The containers read the repository as non-root users: undo a restrictive clone umask (never secrets/).
+  local fixed
+  fixed=$(python3 -I "$root/scripts/repo_read_perms.py" "$root") || die "Could not make the kit's files readable."
+  [ "$fixed" = 0 ] || say "Made $fixed kit paths readable by the kit's containers (the clone's umask was restrictive)."
   scripts/verify-catalog.sh
   if [ "${KIT_OFFLINE:-0}" = 1 ]; then
     say "KIT_OFFLINE=1: skipping the online image digest check."

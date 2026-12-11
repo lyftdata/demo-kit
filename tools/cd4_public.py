@@ -166,7 +166,8 @@ def _latest(items, name):
     return max(found, key=lambda i: int(i["version"])) if found else None
 
 
-def upsert_blueprint(api, name, display, summary, job, params, role, has_in, has_out):
+def upsert_blueprint(api, name, display, summary, job, params, role, has_in, has_out, manifest_id="cd4-public",
+                     catalog_kind="security"):
     prior = _latest(api.get("/api/deployments/blueprints")["items"], name)
     if prior and prior.get("published"):
         nodes = (prior.get("definition") or {}).get("nodes") or [{}]
@@ -174,13 +175,13 @@ def upsert_blueprint(api, name, display, summary, job, params, role, has_in, has
             return f"{name}@{prior['version']}"
     version = int(prior["version"]) + 1 if prior else 1
     manifest = {"blueprint": name, "version": str(version), "display_name": display, "summary": summary,
-                "labels": {"category": "demo-kit", "manifest": "cd4-public", "role": role}, "params": params}
+                "labels": {"category": "demo-kit", "manifest": manifest_id, "role": role}, "params": params}
     if has_in:
         manifest["in"] = "channel:in"
     if has_out:
         manifest["out"] = "channel:out"
     request = {"name": name, "version": version, "summary": summary, "description": summary,
-               "catalog_kind": "security", "manifest": manifest,
+               "catalog_kind": catalog_kind, "manifest": manifest,
                "definition": {"nodes": [{"id": name.replace("-", "_"), "job": job}]},
                "metadata": {"discovery": {"archetype": role, "categories": ["demo-kit"]}}}
     api.post("/api/deployments/blueprints/validate", request)

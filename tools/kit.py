@@ -130,6 +130,7 @@ def main():
     from agent_harness import add_harness_commands  # noqa: E402
     from splunk_migrate.live_test import add_splunk_migrate_commands  # noqa: E402
     from query import add_query_command, add_archive_query_run  # noqa: E402
+    from confirmed_http import add_confirmed_http_run  # noqa: E402
 
     parser = argparse.ArgumentParser(prog="kit-tools")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -151,6 +152,7 @@ def main():
     add_splunk_migrate_commands(sub)
     add_query_command(sub)
     add_archive_query_run(sub)
+    add_confirmed_http_run(sub)
     args = parser.parse_args()
     args.fn(args)
 

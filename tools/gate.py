@@ -29,6 +29,7 @@ from datetime import datetime
 
 import agent_harness
 import cd4_public
+import confirmed_http
 import deploy
 import runner
 from kitapi import SAST, Api, ApiError, now_sast
@@ -40,7 +41,9 @@ COMMUNITY_PLUS_FILE = "secrets/community-plus-licence"
 COMMUNITY_PLUS_BLOCKER = (f"Community+ fit NOT PROVEN: needs a Community+ licence file at {COMMUNITY_PLUS_FILE} "
                           f"(./kit activate --file {COMMUNITY_PLUS_FILE}, then ./kit gate)")
 RUN_DEPLOYMENT = {"quickstart-local": "kit-quickstart-local", "cd4-public": "kit-cd4-public",
-                  "cd4-archive-query": "kit-cd4-public"}
+                  "cd4-archive-query": "kit-cd4-public", "confirmed-http": "kit-confirmed-http"}
+# Kit-owned Workflows: name -> the module that publishes it (missing_catalog_parts, publish_workflow).
+KIT_WORKFLOWS = {"kit-cd4-public": cd4_public, "kit-confirmed-http-intake": confirmed_http}
 
 
 def _blueprint_index(api):
@@ -140,11 +143,12 @@ def gate_manifest(api, m, deny):
     fail = result["failures"].append
     try:
         if m["workflow"]["owner"] == "kit":
-            missing = cd4_public.missing_catalog_parts(api)
+            owner = KIT_WORKFLOWS[m["workflow"]["ref"].split("@")[0]]
+            missing = owner.missing_catalog_parts(api)
             if missing:
                 fail("missing Catalog parts: " + ", ".join(missing))
                 return result
-            ref = cd4_public.publish_workflow(api)
+            ref = owner.publish_workflow(api)
         else:
             ref = m["workflow"]["ref"]
         result["workflow"] = ref

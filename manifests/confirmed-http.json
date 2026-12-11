@@ -1,0 +1,37 @@
+{
+  "schema": "demo-manifest/v1",
+  "id": "confirmed-http",
+  "version": 1,
+  "title": "Confirmed delivery: answer the HTTP caller only when a record store has the data",
+  "status": "ready",
+  "status_label": "ready: proven under Community+",
+  "required_edition": "community-plus",
+  "community_clean": false,
+  "edition_note": "Community+: a three-step Workflow (gate -> accept / reply) with an HTTP Server input in wait-for-workflow mode, JavaScript steps, an HTTP call to the record store and response-complete outputs.",
+  "workflow": {"ref": "kit-confirmed-http-intake@1", "owner": "kit"},
+  "sources": [
+    {"id": "orders-intake", "connector": "http-server", "address": "127.0.0.1:3392", "path": "/orders",
+     "response_mode": "wait-for-workflow", "timeout": "8s"}
+  ],
+  "destinations": [
+    {"id": "record-store", "connector": "call (http)", "url": "http://record-store:8080/records",
+     "note": "The demo record store (services/record-store): a demo system-of-record, not a LyftData component. It fsyncs, then answers 201 with a receipt."},
+    {"id": "caller-reply", "connector": "response-complete",
+     "note": "Answers the held HTTP request: 202 after the store's receipt, 401 / 400 / 204 on the fast path, 503 with Retry-After when the store cannot confirm."}
+  ],
+  "catalog": [],
+  "datagen": {"kind": "kit-fixture", "fixture": "fixtures/confirmed-http/requests.json", "requests": 7, "min_events": 2},
+  "dependencies": [
+    "services/record-store: stdlib Python, labelled 'demo system-of-record, not a LyftData component'. It fsyncs, then answers 201 with {stored, duplicate, sha256, fsync_ms}; POST /stall switches it to 503 or hang for rows 6 and 7. Host port 127.0.0.1:3393.",
+    "The gate Job's HTTP Server listens on 3392 inside the LyftData container; compose publishes it as 127.0.0.1:3392.",
+    "Known 3.0.2 gap, disclosed: the 503 at the listener deadline carries no Retry-After."
+  ],
+  "assertions": [
+    "request 1 (missing or wrong token) -> 401; request 2 (malformed JSON) -> 400; request 3 (ignored event type) -> 204",
+    "requests 4 and 5 (valid orders) -> 202 with archived true and the record store's sha256 in the body",
+    "record store rows for the run = 2, with exact order-id set equality and no duplicates",
+    "request 6 (store stalls) -> 503 with Retry-After: 5",
+    "request 7 (processing past 8 s) -> 503 without Retry-After (the disclosed 3.0.2 gap)",
+    "no request receives 202 unless its record is in the record store"
+  ]
+}

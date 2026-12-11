@@ -22,6 +22,8 @@ services:
     image: *lyftdata-image
     ports:
       - "127.0.0.1:${LYFTDATA_PORT:-3300}:3000"
+      # confirmed-http: the gate Job's HTTP Server listens on 3392 inside this container.
+      - "127.0.0.1:${CONFIRMED_HTTP_PORT:-3392}:3392"
     environment:
       LYFTDATA_LICENSE_EULA_ACCEPT: ${LYFTDATA_LICENSE_EULA_ACCEPT:?run ./kit up, which records your EULA acceptance}
     env_file:
@@ -101,6 +103,15 @@ services:
     volumes:
       - mock-webhook-data:/data
 
+  # confirmed-http: a demo system-of-record, not a LyftData component. fsync, then 201 with a receipt.
+  record-store:
+    build: ./services/record-store
+    image: lyftdata-demo-kit/record-store:local
+    ports:
+      - "127.0.0.1:${RECORD_STORE_PORT:-3393}:8080"
+    volumes:
+      - record-store-data:/data
+
   object-store:
     image: rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
     command: ["--address", ":9000", "/data"]
@@ -120,3 +131,4 @@ volumes:
   mock-siem-data: {}
   mock-webhook-data: {}
   object-store-data: {}
+  record-store-data: {}

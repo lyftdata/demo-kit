@@ -1,0 +1,29 @@
+{
+  "schema": "kit-confirmed-http-requests/v1",
+  "about": "The seven R1 requests for ./kit run confirmed-http. {order_id} is replaced by a per-run id. The bearer token is the obviously-demo value demo-token-0000, never a real credential. 'stall' switches the demo record store before the request is sent.",
+  "url": "http://127.0.0.1:3392/orders",
+  "demo_bearer": "demo-token-0000",
+  "requests": [
+    {"n": 1, "label": "missing or wrong token", "auth": "Bearer wrong-token", "stall": "off",
+     "body": "{\"type\":\"order.created\",\"id\":\"{order_id}\",\"amount\":120.00}",
+     "expect": {"status": 401, "retry_after": null, "stored": false}},
+    {"n": 2, "label": "malformed JSON", "auth": "Bearer demo-token-0000", "stall": "off",
+     "body": "{\"type\":\"order.created\",\"id\":",
+     "expect": {"status": 400, "retry_after": null, "stored": false}},
+    {"n": 3, "label": "ignored event type", "auth": "Bearer demo-token-0000", "stall": "off",
+     "body": "{\"type\":\"order.viewed\",\"id\":\"{order_id}\"}",
+     "expect": {"status": 204, "retry_after": null, "stored": false}},
+    {"n": 4, "label": "valid order", "auth": "Bearer demo-token-0000", "stall": "off",
+     "body": "{\"type\":\"order.created\",\"id\":\"{order_id}\",\"amount\":1450.00,\"currency\":\"USD\",\"customer\":\"cust-7731\"}",
+     "expect": {"status": 202, "retry_after": null, "stored": true}},
+    {"n": 5, "label": "second valid order", "auth": "Bearer demo-token-0000", "stall": "off",
+     "body": "{\"type\":\"order.created\",\"id\":\"{order_id}\",\"amount\":89.90,\"currency\":\"USD\",\"customer\":\"cust-2210\"}",
+     "expect": {"status": 202, "retry_after": null, "stored": true}},
+    {"n": 6, "label": "store stalls", "auth": "Bearer demo-token-0000", "stall": "503",
+     "body": "{\"type\":\"order.created\",\"id\":\"{order_id}\",\"amount\":310.00,\"currency\":\"USD\",\"customer\":\"cust-4410\"}",
+     "expect": {"status": 503, "retry_after": "5", "stored": false}},
+    {"n": 7, "label": "processing past 8 s", "auth": "Bearer demo-token-0000", "stall": "hang",
+     "body": "{\"type\":\"order.created\",\"id\":\"{order_id}\",\"amount\":42.00,\"currency\":\"USD\",\"customer\":\"cust-5120\"}",
+     "expect": {"status": 503, "retry_after": null, "stored": false}}
+  ]
+}

@@ -18,6 +18,7 @@ Status on LyftData `v3.0.2` (GA; see [Known limits](#known-limits)):
 | `quickstart-local` | Community+ | **Ready:** proven under Community+ |
 | `cd4-public` | Community+ | **Ready:** proven under Community+ |
 | `cd4-archive-query` | Community+ | **Ready:** proven under Community+ |
+| `confirmed-http` | Community+ | **Ready:** proven under Community+ |
 | `cd1-lite` | Community+ | **Blocked:** needs the seven-source security Catalog bundle |
 | `cd3-lite` | Community+ | **Not built yet** (no manifest); its silence monitor now ships in `cd4-public` |
 
@@ -300,7 +301,7 @@ curl -s http://127.0.0.1:3512/health                 # {"ok": true}
 
 | Command | What it does |
 |---|---|
-| `./kit up` | Preflight, start LyftData, mock SIEM, mock webhook and object store, wait for liveness, sign in the CLI; import the Catalog bundle only when a signed licence is active |
+| `./kit up` | Preflight, start LyftData, mock SIEM, mock webhook, object store and the demo record store, wait for liveness, sign in the CLI; import the Catalog bundle only when a signed licence is active |
 | `./kit status` | Containers, edition (and what it runs), Catalog bundle and receipts |
 | `./kit mcp [--write]` | LyftData MCP server on stdio for a local agent; `read_only` unless `--write` |
 | `./kit run agent-harness [--verify]` | No licence needed. Stage the drifted fixture and the starter Job and show the gap; `--verify` reads the mock SIEM back |
@@ -309,6 +310,7 @@ curl -s http://127.0.0.1:3512/health                 # {"ok": true}
 | `./kit run cd4-public [--count N] [--seed S]` | Deploy the firewall reduction demo, publish the synthetic feed with the silence beat, read every destination back, write a receipt |
 | `./kit query <objects\|count\|classes\|raw> [EVENT_ID] [--run-id ID]` | Read the cd4-public Parquet archive in place (pyarrow over the local object store): partitions, counts, rows by OCSF class, or one event's original record; each prints its DuckDB SQL equivalent |
 | `./kit run cd4-archive-query [--run-id ID]` | Prove a cd4-public run's archive in place: dt=/hour= partitions, exact event ids, class totals, the raw record back out, and the run's silence alert; write a receipt |
+| `./kit run confirmed-http` | Deploy the confirmed intake (gate → accept / reply) on `127.0.0.1:3392/orders`, send the 7 requests in `fixtures/confirmed-http/requests.json`, read the record store back, write a receipt; the deployment stays up for your own requests |
 | `./kit splunk-migrate <inspect\|generate\|verify\|demo\|test-run>` | Read Splunk Deployment Server & Forwarder configs, generate a `LyftData → Axiom → Axiom Portal for Splunk` migration bundle, and prove generated Jobs live in `Run & Trace` (`test-run`) |
 | `./kit gate` | Entitlement gate: create and apply every manifest the current edition can run |
 | `./kit down` | Stop everything; keep state, archive, mock readback and receipts |
@@ -322,6 +324,7 @@ curl -s http://127.0.0.1:3512/health                 # {"ok": true}
 | `quickstart-local` | Ready (proven under Community+) | Catalog `quickstart-file-store-roundtrip@3`: timer sample telemetry → cost-control decision → archive or retain JSONL file | Community+ (Workflow and Catalog) |
 | `cd4-public` | Ready (proven under Community+) | Synthetic PAN-OS file feed → OCSF normalise → topology → clone to Parquet archive and silence monitor → reduction classify → protected guard → retained to mock SIEM, filtered to an accounting file; silence alerts to mock webhook | Community+ (Workflow, JavaScript, Lua `let`, `s3` output) |
 | `cd4-archive-query` | Ready (proven under Community+) | Reads a `cd4-public` run's Parquet archive back in place (`./kit query`): partitions, exact ids, classes, the original record, and the silence alert | Community+ (same Workflow as `cd4-public`) |
+| `confirmed-http` | Ready (proven under Community+) | HTTP Server (`wait-for-workflow`, 8 s deadline) → gate (auth, validate, route) → accept: store the order in the record store (fsync, then 201 with a receipt) → `response-complete` 202, or 503 with `Retry-After: 5`; reply: 401 / 400 / 204. The record store (`services/record-store`, host port 3393) is a demo system-of-record, not a LyftData component. Known 3.0.2 gap: the 503 at the listener deadline carries no `Retry-After` | Community+ (Workflow, JavaScript, HTTP Server, `call`, `response-complete`) |
 | `cd1-lite` | Blocked (no manifest yet) | Seven-source coordinated security scenario | Community+; needs the seven-source security Catalog bundle |
 | `cd3-lite` | Not built (no manifest yet) | Silence, volume and missing-field monitors to the mock webhook | Community+ |
 

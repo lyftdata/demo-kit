@@ -16,7 +16,7 @@ dc() { docker compose --project-directory "$root" -p "$project" "${files[@]}" "$
 # anything an overlay declares.
 dc_base() { docker compose --project-directory "$root" -p "$project" -f compose.yaml "$@"; }
 # The only volumes reset may delete: exactly the volumes compose.yaml declares.
-KIT_VOLUMES=(cli-home file-store input-drop lyftdata-state mock-siem-data mock-webhook-data object-store-data run-receipts)
+KIT_VOLUMES=(cli-home file-store input-drop lyftdata-state mock-siem-data mock-webhook-data object-store-data record-store-data run-receipts)
 tools() { dc run --rm -T -e KIT_LICENCE_SOURCE="$licence_source" kit-tools "$@"; }
 say() { printf '[kit] %s\n' "$*" >&2; }
 die() { say "$*"; exit 1; }
@@ -38,6 +38,9 @@ usage: ./kit <command>
   run cd4-archive-query [--run-id ID]
                            prove a cd4-public run's Parquet archive in place:
                            partitions, exact ids, classes, raw record, silence alert
+  run confirmed-http       answer HTTP callers only once the record store has the
+                           data: deploy the gate/accept/reply Workflow on :3392,
+                           send the 7 requests, read the store back, write a receipt
   run cd4-public [--count N] [--seed S]
                            deploy the firewall reduction demo, publish the synthetic
                            PAN-OS feed (pausing one firewall for the silence alert),
@@ -156,8 +159,8 @@ cmd_up() {
   ensure_local_files
   eula
   preflight
-  dc build --quiet kit-tools mock-siem
-  dc up -d lyftdata mock-siem mock-webhook object-store
+  dc build --quiet kit-tools mock-siem record-store
+  dc up -d lyftdata mock-siem mock-webhook object-store record-store
   dc run --rm -T kit-wait >/dev/null || die "LyftData did not become live."
   login
   if licensed; then
@@ -254,6 +257,10 @@ cmd_run() {
     cd4-archive-query)
       say "cd4-archive-query: $(manifest_status cd4-archive-query)"
       tools run-archive-query "$@"
+      ;;
+    confirmed-http)
+      say "confirmed-http: $(manifest_status confirmed-http)"
+      tools run-confirmed-http "$@"
       ;;
     *) die "No runner for $manifest" ;;
   esac

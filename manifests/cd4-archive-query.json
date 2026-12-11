@@ -55,6 +55,6 @@
   "archived rows = generated, with exact event-id set equality and no id archived twice",
   "rows grouped by OCSF class sum to generated",
   "a class 2004 threat's archived unmapped.source equals the record the feed published",
-  "pause-to-alert: the paused feed alerted within the monitor threshold + 5 s"
+  "pause-to-alert: the paused feed alerted in under 2 x the monitor threshold (the stalled checker ticks every timeout); the measured value is in the receipt"
  ]
 }

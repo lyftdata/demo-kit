@@ -16,6 +16,10 @@ import receipts  # noqa: E402
 
 
 class QueryHelpersTest(unittest.TestCase):
+    def test_pause_to_alert_bound_is_under_twice_the_threshold(self):
+        # PO, 11 Dec: the stalled checker ticks every timeout, so the alert fires within [timeout, 2 x timeout).
+        self.assertEqual(query.PAUSE_BOUND_FACTOR, 2)
+
     def test_partition_from_object_path(self):
         m = query.PARTITION.search("kit-archive/cd4-public/ocsf/dt=2027-01-01/hour=08/part-00000/a.parquet")
         self.assertEqual(m.groups(), ("2027-01-01", "08"))

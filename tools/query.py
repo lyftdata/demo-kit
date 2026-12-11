@@ -16,6 +16,11 @@ import re
 import cd4_public
 import receipts
 
+# In wall-clock mode the stalled checker ticks every `timeout`, so a silence alert fires within [timeout, 2 x timeout)
+# of the feed going quiet (Product Owner, 11 Dec 2026). The check is "measured < 2 x threshold" and records the
+# measured value. Narration: "within the threshold plus the check interval", never tighter.
+PAUSE_BOUND_FACTOR = 2
+
 ROOT = f"{cd4_public.ARCHIVE['bucket']}/{cd4_public.ARCHIVE['prefix']}".rstrip("/")
 S3_URL = f"s3://{ROOT}/**/*.parquet"
 PARTITION = re.compile(r"/dt=(\d{4}-\d{2}-\d{2})/hour=(\d{2})/")
@@ -211,9 +216,12 @@ def cmd_run_archive_query(args):
                        {str(k): v for k, v in sorted(classes.items(), key=lambda kv: str(kv[0]))}),
         receipts.check("a class 2004 threat's archived unmapped.source equals the record the feed published",
                        raw_equal, event_id(threat) if threat else None),
-        receipts.check(f"pause-to-alert: the paused feed alerted within the monitor threshold + 5 s ({threshold + 5} s)",
-                       pause.get("status") == "proven" and seconds is not None and seconds <= threshold + 5,
-                       {"paused_feed": pause.get("paused_feed"), "seconds": seconds}),
+        receipts.check(f"pause-to-alert: the paused feed alerted in under {PAUSE_BOUND_FACTOR} x the monitor threshold "
+                       f"(< {PAUSE_BOUND_FACTOR * threshold} s); measured {seconds} s",
+                       pause.get("status") == "proven" and seconds is not None
+                       and seconds < PAUSE_BOUND_FACTOR * threshold,
+                       {"paused_feed": pause.get("paused_feed"), "seconds": seconds, "threshold_seconds": threshold,
+                        "bound_seconds": PAUSE_BOUND_FACTOR * threshold}),
     ]
     generator = {"source_run": source, "tool": gen.get("tool"), "seed": gen.get("seed"),
                  "event_count": gen.get("event_count"), "corpus_sha256": gen.get("corpus_sha256")}

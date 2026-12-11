@@ -3,7 +3,7 @@
 `demo-bundle.json` is a genuine LyftData Catalog bundle (bundle schema 1),
 built by the Catalog repository's tooling from the `v3-first-proof` cohort:
 
-- `workflow:quickstart-file-store-roundtrip@4` — Quickstart: Observability
+- `workflow:quickstart-file-store-roundtrip@6` — Quickstart: Observability
   Cost Control;
 - `blueprint:quickstart-sample-telemetry-source@2`;
 - `blueprint:quickstart-observability-decision@2`.

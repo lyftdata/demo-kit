@@ -23,6 +23,7 @@
   "public_review": "Name scan clean (2026-12-11, refresh from Catalog 8055344). Content: JavaScript PAN-OS to OCSF 1.8.0 normalisation, synthetic RFC 1918 / RFC 5737 topology labels, and reason-coded reduction classification; logic identical to the previous @2/@1/@2 (text-only version bumps); no credentials, hosts, partner, customer or internal names.",
   "notes": [
     "bundle_id is content-addressed and stable across rebuilds of the same source; the file SHA-256 changes per build because generated_at_ns is embedded, so the shipped file is pinned by its own SHA-256.",
-    "A local --file import does not verify a Portal signature."
+    "A local --file import does not verify a Portal signature.",
+    "Unchanged at Catalog 98c36f565644531daaf93d77ef8bedd6127bd915: the three blueprint directories and the customer-catalog item text are byte-identical to the build revision above, so this bundle is kept as built."
   ]
 }

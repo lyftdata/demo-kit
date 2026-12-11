@@ -8,13 +8,13 @@
   "required_edition": "community-plus",
   "community_clean": false,
   "edition_note": "Workflows and the Catalog need a signed licence (Community+ or higher). The workflow's own steps are declarative.",
-  "workflow": {"ref": "quickstart-file-store-roundtrip@4", "owner": "catalog"},
+  "workflow": {"ref": "quickstart-file-store-roundtrip@6", "owner": "catalog"},
   "sources": [{"id": "sample-telemetry", "connector": "timer"}],
   "destinations": [
     {"id": "archive", "connector": "file", "path": "/tmp/lyftdata/first-proof/archived.jsonl"},
     {"id": "retain", "connector": "file", "path": "/tmp/lyftdata/first-proof/retained.jsonl"}
   ],
-  "catalog": ["workflow:quickstart-file-store-roundtrip@4", "blueprint:quickstart-sample-telemetry-source@2", "blueprint:quickstart-observability-decision@2"],
+  "catalog": ["workflow:quickstart-file-store-roundtrip@6", "blueprint:quickstart-sample-telemetry-source@2", "blueprint:quickstart-observability-decision@2"],
   "datagen": {"kind": "workflow-timer", "interval": "30s", "min_events": 3},
   "dependencies": [],
   "assertions": [

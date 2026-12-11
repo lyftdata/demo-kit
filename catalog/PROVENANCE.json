@@ -1,10 +1,10 @@
 {
-  "bundle_id": "catalog-v3-first-proof-15b5ad5f356ad25264eed0e50a0080e285d24067bb01fb8c3eb92626b46a48cc",
-  "file_sha256": "4beecbf42eba4c02bdc01da38e10eee5761489cca45422ed707239bcdbe14355",
+  "bundle_id": "catalog-v3-first-proof-47cbfe23d291f49a7f703d97d666445843af2f577316e2bc92b730d66d620993",
+  "file_sha256": "44ac18b69d589c96d924ba1ec2a88497c52e4d70ee50f568c8e5c9f6f8a36a6c",
   "bundle_schema_version": 1,
   "source": {
     "repository": "lyftdata/catalog",
-    "revision": "805534486b5beadcc5d8fcc3a2ac9c6b7864e340",
+    "revision": "98c36f565644531daaf93d77ef8bedd6127bd915",
     "cohort": "v3-first-proof",
     "build_command": "cargo xtask verify-cohort --cohort v3-first-proof && cargo xtask build-bundle --cohort v3-first-proof --out <file>"
   },
@@ -14,9 +14,9 @@
   "items": [
     "blueprints:quickstart-observability-decision@2",
     "blueprints:quickstart-sample-telemetry-source@2",
-    "workflows:quickstart-file-store-roundtrip@4"
+    "workflows:quickstart-file-store-roundtrip@6"
   ],
-  "public_review": "Reviewed 2026-12-11 (refresh from Catalog 8055344, the published-version drift fix): quickstart content only (local timer source, routing decision, builtin-log file-store sinks); versions bumped with text-only changes; no credentials, partner, customer or internal names; default file paths are container-local /tmp paths.",
+  "public_review": "Reviewed 2026-12-11 (refresh from Catalog 98c36f5: quickstart @6, public copy per claims section 4.3 with no vendor-named sinks, and the record.version fix): quickstart content only (local timer source, routing decision, builtin-log file-store sinks); no credentials, partner, customer or internal names; default file paths are container-local /tmp paths.",
   "notes": [
     "bundle_id is content-addressed and stable across rebuilds of the same source; the file SHA-256 changes per build because generated_at_ns is embedded, so the shipped file is pinned by its own SHA-256.",
     "A local --file import does not verify a Portal signature (spec section 9 item 2)."

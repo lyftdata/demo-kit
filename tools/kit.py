@@ -132,6 +132,7 @@ def main():
     from query import add_query_command, add_archive_query_run  # noqa: E402
     from confirmed_http import add_confirmed_http_run  # noqa: E402
     from day2 import add_day2_commands  # noqa: E402
+    from audit import add_audit_command  # noqa: E402
 
     parser = argparse.ArgumentParser(prog="kit-tools")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -155,6 +156,7 @@ def main():
     add_archive_query_run(sub)
     add_confirmed_http_run(sub)
     add_day2_commands(sub)
+    add_audit_command(sub)
     args = parser.parse_args()
     args.fn(args)
 

@@ -62,6 +62,9 @@ usage: ./kit <command>
                            GitOps validate -> plan -> apply -> plan (no-op) of the
                            gitops/ Workflow, then one valid and one drifted record:
                            accepted and quarantine lanes read back into a receipt
+  audit [--records N]      export the Server's forwarded audit chain and check its links
+                           (needs the audit-logs feature: Standard, Enterprise or an
+                           Enterprise evaluation; restart the Server after activating)
   gitops <validate|plan|apply> [--json]
                            the real lyftdata git-ops CLI on gitops/
   run cd4-public [--count N] [--seed S]
@@ -324,6 +327,7 @@ case "${1:-}" in
   splunk-migrate) shift; cmd_splunk_migrate "$@" ;;
   gate) login; tools gate ;;
   query) shift; tools query "$@" ;;
+  audit) shift; login; tools audit "$@" ;;
   gitops)
     shift
     case "${1:-}" in validate|plan|apply) ;; *) die "usage: ./kit gitops <validate|plan|apply> [--json]" ;; esac

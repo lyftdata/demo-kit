@@ -50,7 +50,8 @@ LYFTDATA_HOST = re.compile(r"(?i)\b((?:[a-z0-9-]+[.])*)lyftdata[.]com\b")
 # Regexes are written so this file never matches itself: [/] and [.] keep the
 # literal paths out of the source text.
 RULES = [
-    ("private host path", re.compile(r"(?i)/mnt[/]|/Users[/]|/home[/](?!nonroot\b)[\w.-]+")),
+    # macOS home directories start with a capital-U Users segment; a lowercase users segment is an API route.
+    ("private host path", re.compile(r"(?i)/mnt[/]|(?-i:/Users[/])|/home[/](?!nonroot\b)[\w.-]+")),
     ("internal host", re.compile(r"(?i)\b[a-z0-9-]+(?:[.][a-z0-9-]+)*[.](?:internal|intranet|corp|lan|home[.]arpa|ts[.]net)\b")),
     ("signed token (JWT)", re.compile(r"(?i)eyJ[A-Za-z0-9_-]{10,}[.][A-Za-z0-9_-]{10,}[.][A-Za-z0-9_-]{10,}")),
     ("Portal activation token", re.compile(r"(?i)\bpag_[A-Za-z0-9]{8,}")),

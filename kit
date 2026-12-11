@@ -71,6 +71,11 @@ usage: ./kit <command>
                            Enterprise evaluation; restart the Server after activating)
   gitops <validate|plan|apply> [--json]
                            the real lyftdata git-ops CLI on gitops/
+  run edge-alerts [WORKER...]
+                           E2: group the edge Workers, place the alert-routing
+                           Workflow on them, fire its governed Trigger over MCP as
+                           admin, read the SIEM and webhook back, check the viewer
+                           gets 403 (needs ./kit edge up; Enterprise evaluation+)
   run cd4-public [--count N] [--seed S]
                            deploy the firewall reduction demo, publish the synthetic
                            PAN-OS feed (pausing one firewall for the silence alert),
@@ -265,7 +270,7 @@ cmd_reset() {
 cmd_run() {
   local manifest=${1:-}
   shift || true
-  [ -f "manifests/$manifest.json" ] || die "Unknown manifest: $manifest"
+  [ -f "manifests/$manifest.json" ] || [ "$manifest" = edge-alerts ] || die "Unknown manifest: $manifest"
   login
   if [ "$manifest" = agent-harness ]; then
     # Anonymous Community is enough: a standalone Job, Run & Trace and MCP.
@@ -287,6 +292,14 @@ cmd_run() {
     cd4-archive-query)
       say "cd4-archive-query: $(manifest_status cd4-archive-query)"
       tools run-archive-query "$@"
+      ;;
+    edge-alerts)
+      # E2: a Workflow on the edge Worker group, fired through a governed Trigger over MCP (needs ./kit edge up).
+      umask 077; [ -f secrets/demo-viewer-password ] || rand > secrets/demo-viewer-password; umask 022
+      tools edge-alerts-setup "$@" || die "edge-alerts setup failed."
+      local run_id="edge-alert-$(date +%Y%m%dT%H%M%S)"
+      python3 -I scripts/mcp_drill.py "$run_id" high || die "The MCP drill failed."
+      tools edge-alerts-readback --run-id "$run_id"
       ;;
     confirmed-http)
       say "confirmed-http: $(manifest_status confirmed-http)"

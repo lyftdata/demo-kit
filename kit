@@ -35,6 +35,9 @@ usage: ./kit <command>
                            anonymous Community: stage the drifted fixture and the
                            starter Job; --verify reads the mock SIEM back
   run quickstart-local     deploy the imported Quickstart and write a receipt
+  run cd4-archive-query [--run-id ID]
+                           prove a cd4-public run's Parquet archive in place:
+                           partitions, exact ids, classes, raw record, silence alert
   run cd4-public [--count N] [--seed S]
                            deploy the firewall reduction demo, publish the synthetic
                            PAN-OS feed (pausing one firewall for the silence alert),
@@ -45,6 +48,9 @@ usage: ./kit <command>
                            Splunk migration bundle (inspect/generate/verify/demo
                            need no Docker; test-run proves the generated Jobs
                            live in LyftData Run & Trace with outputs suppressed)
+  query <objects|count|classes|raw> [EVENT_ID] [--run-id ID]
+                           read the cd4-public Parquet archive in place (pyarrow,
+                           local object store); prints the DuckDB SQL equivalent
   gate                     entitlement gate: create + apply every public manifest
   status                   containers, licence edition and receipts
   down                     stop everything; keeps state, archives and receipts
@@ -245,6 +251,10 @@ cmd_run() {
       tools feed cd4-public --run-id "$run_id" "$@" || die "The synthetic feed failed; see run/$run_id/."
       tools readback cd4-public --run-id "$run_id"
       ;;
+    cd4-archive-query)
+      say "cd4-archive-query: $(manifest_status cd4-archive-query)"
+      tools run-archive-query "$@"
+      ;;
     *) die "No runner for $manifest" ;;
   esac
 }
@@ -267,6 +277,7 @@ case "${1:-}" in
   mcp) shift; cmd_mcp "$@" ;;
   splunk-migrate) shift; cmd_splunk_migrate "$@" ;;
   gate) login; tools gate ;;
+  query) shift; tools query "$@" ;;
   status) dc ps; if [ -n "$(dc ps -q lyftdata 2>/dev/null)" ]; then tools status; fi ;;
   down) dc --profile tools down --remove-orphans ;;
   reset) shift; cmd_reset "$@" ;;

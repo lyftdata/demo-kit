@@ -1,0 +1,60 @@
+{
+ "schema": "demo-manifest/v1",
+ "id": "cd4-archive-query",
+ "version": 1,
+ "title": "Archive everything as Parquet, query it in place, and catch a silent feed",
+ "status": "ready",
+ "status_label": "ready: proven under Community+",
+ "required_edition": "community-plus",
+ "community_clean": false,
+ "edition_note": "Community+: the cd4-public Workflow, its s3 Parquet archive output and the stalled-based silence monitor.",
+ "workflow": {
+  "ref": "kit-cd4-public@1",
+  "owner": "kit"
+ },
+ "sources": [
+  {
+   "id": "panos-file-feed",
+   "connector": "files",
+   "path": "/kit/input/cd4-public/*.jsonl"
+  }
+ ],
+ "destinations": [
+  {
+   "id": "object-archive",
+   "connector": "s3",
+   "format": "parquet",
+   "bucket": "kit-archive",
+   "prefix": "cd4-public/"
+  },
+  {
+   "id": "mock-webhook",
+   "connector": "http-post",
+   "url": "http://mock-webhook:8080/ingest"
+  }
+ ],
+ "catalog": [
+  "blueprint:security-siem-panos-normalize@2",
+  "blueprint:security-siem-topology-enrich@1",
+  "blueprint:security-siem-reduction-classify@2"
+ ],
+ "datagen": {
+  "kind": "kit-synthetic",
+  "generator": "panos_synth",
+  "count": 240,
+  "seed": 7,
+  "min_events": 120
+ },
+ "dependencies": [
+  "Reads a cd4-public run (the latest by default, or --run-id): run ./kit run cd4-public first.",
+  "./kit query objects|count|classes|raw reads s3://kit-archive/cd4-public/ from the kit's local object store with pyarrow (pinned in kit-tools) and prints the DuckDB SQL equivalent of each query.",
+  "Every cd4-public run archives under the same synthetic dates, so a run's rows are selected by its event ids; a file source that re-reads its drop after a restart can archive a run twice, which the receipt reports."
+ ],
+ "assertions": [
+  "archive objects sit under dt=/hour= partitions for every row of the run",
+  "archived rows = generated, with exact event-id set equality and no id archived twice",
+  "rows grouped by OCSF class sum to generated",
+  "a class 2004 threat's archived unmapped.source equals the record the feed published",
+  "pause-to-alert: the paused feed alerted within the monitor threshold + 5 s"
+ ]
+}

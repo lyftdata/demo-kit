@@ -39,7 +39,8 @@ ACTION_FEATURES = {"script": "action-script", "java-script": "action-javascript"
 COMMUNITY_PLUS_FILE = "secrets/community-plus-licence"
 COMMUNITY_PLUS_BLOCKER = (f"Community+ fit NOT PROVEN: needs a Community+ licence file at {COMMUNITY_PLUS_FILE} "
                           f"(./kit activate --file {COMMUNITY_PLUS_FILE}, then ./kit gate)")
-RUN_DEPLOYMENT = {"quickstart-local": "kit-quickstart-local", "cd4-public": "kit-cd4-public"}
+RUN_DEPLOYMENT = {"quickstart-local": "kit-quickstart-local", "cd4-public": "kit-cd4-public",
+                  "cd4-archive-query": "kit-cd4-public"}
 
 
 def _blueprint_index(api):

@@ -16,7 +16,7 @@ dc() { docker compose --project-directory "$root" -p "$project" "${files[@]}" "$
 # anything an overlay declares.
 dc_base() { docker compose --project-directory "$root" -p "$project" -f compose.yaml "$@"; }
 # The only volumes reset may delete: exactly the volumes compose.yaml declares.
-KIT_VOLUMES=(cli-home file-store input-drop lyftdata-state mock-siem-data mock-webhook-data object-store-data record-store-data run-receipts)
+KIT_VOLUMES=(cli-home edge-reenrol-scratch edge-worker-data file-store input-drop lyftdata-state mock-siem-data mock-webhook-data object-store-data record-store-data run-receipts)
 tools() { dc run --rm -T -e KIT_LICENCE_SOURCE="$licence_source" kit-tools "$@"; }
 say() { printf '[kit] %s\n' "$*" >&2; }
 die() { say "$*"; exit 1; }
@@ -62,6 +62,10 @@ usage: ./kit <command>
                            GitOps validate -> plan -> apply -> plan (no-op) of the
                            gitops/ Workflow, then one valid and one drifted record:
                            accepted and quarantine lanes read back into a receipt
+  edge <secret|up [NAME]|down|status|remove [NAME]|reenrol>
+                           edge-lite: a second Worker on this host, enrolled with the
+                           auto-enrolment secret (needs external Workers: Growth+,
+                           Enterprise or an Enterprise evaluation)
   audit [--records N]      export the Server's forwarded audit chain and check its links
                            (needs the audit-logs feature: Standard, Enterprise or an
                            Enterprise evaluation; restart the Server after activating)
@@ -308,6 +312,74 @@ cmd_run() {
   esac
 }
 
+# edge-lite: a second Worker container on this host, as an edge host would run one. The enrolment secret lives only
+# in secrets/ (0600) and is never printed.
+EDGE_ENROL_FILE=secrets/edge-enrollment-secret
+EDGE_RETIRED=secrets/edge-retired-worker-id
+cli() { dc run --rm -T --entrypoint lyftdata catalog-init "$@"; }
+edge_worker_id() {  # the id of the worker named $1, from the Server's worker list
+  tools api GET /api/workers/list | python3 -c 'import json,sys; n=sys.argv[1]; print(next((w["worker"] for w in json.load(sys.stdin)["workers"] if w.get("name")==n), ""))' "$1"
+}
+cmd_edge() {
+  local name=${2:-edge-01}
+  case "${1:-}" in
+    secret)
+      umask 077
+      [ -f "$EDGE_ENROL_FILE" ] || rand > "$EDGE_ENROL_FILE"
+      chmod 600 "$EDGE_ENROL_FILE"
+      umask 022
+      say "Enrolment secret: $EDGE_ENROL_FILE (0600; not printed). As admin: Settings -> Security -> External worker"
+      say "enrollment: paste it into Secret and Confirm, then save. The Server will not show it again."
+      ;;
+    up)
+      [ -f "$EDGE_ENROL_FILE" ] || die "No enrolment secret yet: ./kit edge secret, then save it in Settings -> Security."
+      umask 077
+      printf 'LYFTDATA_URL=http://lyftdata:3000\nLYFTDATA_WORKER_NAME=%s\nLYFTDATA_JOBS_DIR=/data/jobs\nLYFTDATA_AUTO_ENROLLMENT_KEY=%s\n' \
+        "$name" "$(cat "$EDGE_ENROL_FILE")" > secrets/edge-worker.env
+      chmod 600 secrets/edge-worker.env
+      umask 022
+      say "On a real edge host this is: lyftdata run worker --url <server URL> --worker-name $name \\"
+      say "  --worker-jobs-dir /var/lib/lyftdata/jobs --auto-enrollment-key \"\$(cat ~/.lyftdata-enrollment-secret)\""
+      dc --profile edge up -d edge-worker
+      say "Worker $name starting; it enrols on first connect. Check: Workers, or ./kit edge status"
+      ;;
+    down) dc --profile edge stop edge-worker ;;
+    status)
+      login
+      { tools api GET /api/workers/list; echo '====='; tools api GET /api/workers/status; } | python3 -c '
+import json, sys
+names_raw, status_raw = sys.stdin.read().split("=====")
+names = {w["worker"]: w.get("name") for w in json.loads(names_raw)["workers"]}
+row = "%-38s %-16s %-10s %s"
+print(row % ("worker", "name", "status", "lifecycle"))
+for w in json.loads(status_raw):
+    print(row % (w["worker_id"], names.get(w["worker_id"]) or "-", w["status"], w.get("lifecycle_state", "-")))
+' ;;
+    remove)
+      login
+      local id
+      id=$(edge_worker_id "$name")
+      [ -n "$id" ] || die "No worker named $name."
+      dc --profile edge stop edge-worker >/dev/null 2>&1 || true
+      cli workers remove --yes "$id"
+      umask 077; printf '%s\n' "$id" > "$EDGE_RETIRED"; umask 022
+      # The identity is retired for good: drop this host's copy of it, so the next ./kit edge up enrols afresh.
+      dc --profile edge rm -f edge-worker >/dev/null 2>&1 || true
+      docker volume rm "${project}_edge-worker-data" >/dev/null 2>&1 || true
+      say "Retired $name ($id) and deleted its local Worker state."
+      ;;
+    reenrol)
+      [ -f "$EDGE_RETIRED" ] || die "No retired worker recorded: ./kit edge remove first."
+      say "Re-enrolling retired identity $(cat "$EDGE_RETIRED") from a new empty data directory: the Server must refuse it."
+      dc --profile edge run --rm -T -v edge-reenrol-scratch:/data edge-worker run worker --secret-storage-runtime container \
+        --secret-storage-state-mount /data --worker-id "$(cat "$EDGE_RETIRED")" 2>&1 \
+        | grep -oE '[0-9]{3} Conflict \{.*' | head -1 | sed 's/^/[server] /' || true
+      docker volume rm "${project}_edge-reenrol-scratch" >/dev/null 2>&1 || true
+      ;;
+    *) die "usage: ./kit edge <secret|up [NAME]|down|status|remove [NAME]|reenrol>" ;;
+  esac
+}
+
 cmd_splunk_migrate() {
   if [ "${1:-}" = test-run ]; then
     shift
@@ -328,6 +400,7 @@ case "${1:-}" in
   gate) login; tools gate ;;
   query) shift; tools query "$@" ;;
   audit) shift; login; tools audit "$@" ;;
+  edge) shift; cmd_edge "$@" ;;
   gitops)
     shift
     case "${1:-}" in validate|plan|apply) ;; *) die "usage: ./kit gitops <validate|plan|apply> [--json]" ;; esac

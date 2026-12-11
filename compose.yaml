@@ -103,6 +103,21 @@ services:
     volumes:
       - mock-webhook-data:/data
 
+  # edge-lite (./kit edge): a second, external Worker on this host, enrolled through auto-enrolment. Needs an edition
+  # with external Workers (Growth+, Enterprise or an Enterprise evaluation). ./kit edge up writes the 0600 env file.
+  edge-worker:
+    image: *lyftdata-image
+    profiles: [edge]
+    command: ["run", "worker", "--secret-storage-runtime", "container", "--secret-storage-state-mount", "/data"]
+    environment:
+      LYFTDATA_LICENSE_EULA_ACCEPT: ${LYFTDATA_LICENSE_EULA_ACCEPT:-}
+    env_file:
+      - path: ./secrets/edge-worker.env
+        required: false
+    volumes:
+      - edge-worker-data:/data
+    depends_on: [lyftdata]
+
   # confirmed-http: a demo system-of-record, not a LyftData component. fsync, then 201 with a receipt.
   record-store:
     build: ./services/record-store
@@ -132,3 +147,5 @@ volumes:
   mock-webhook-data: {}
   object-store-data: {}
   record-store-data: {}
+  edge-worker-data: {}
+  edge-reenrol-scratch: {}

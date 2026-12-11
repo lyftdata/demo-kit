@@ -281,6 +281,20 @@ requires your own Axiom account, API tokens and Splunk Search Head.
 Axiom and Splunk are trademarks of their respective owners; they are named here
 only to identify the systems this tool reads from and writes to.
 
+## Practice webhook receiver
+
+`tools/practice/receiver.py` is a stand-in destination for the training episodes' `http-post` exercises: a
+standard-library Python server you run yourself on loopback. It is not a LyftData component. It writes each record it
+receives to `received/received.jsonl` with the Authorization header masked (`Bearer ****` and the token's last 4
+characters) and `token_sha256_matches`, so you can prove the right token arrived without the token ever being stored.
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/lyftdata/demo-kit/main/tools/practice/receiver.py
+(umask 077; openssl rand -hex 16 > webhook.token)    # your token, kept in a 0600 file
+python3 receiver.py --port 3512 --data received --token-file webhook.token
+curl -s http://127.0.0.1:3512/health                 # {"ok": true}
+```
+
 ## Commands
 
 | Command | What it does |

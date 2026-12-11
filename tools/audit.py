@@ -3,8 +3,9 @@
 On an edition with audit forwarding (Standard, Enterprise or an Enterprise evaluation: the `audit-logs` feature), the
 Server forwards each audit event into its log stream as
     audit_chain sequence=N previous_hash=H0 hash=H1 level=L message=M
-starting from sequence 0 (previous_hash all zeros) when the Server starts. The chain is per Server session and unkeyed:
-it makes tampering and gaps visible, it is not a signature, and a restart starts a new chain.
+starting from sequence 0 (previous_hash all zeros) when the Server starts. It is a forwarded, per-session, unkeyed
+SHA-256 chain: it restarts with the Server, it is not a signature or a WORM store, and in 3.x it is verified externally
+(this tool). It makes tampering and gaps visible. Audit forwarding needs Standard, Enterprise or an Enterprise evaluation.
 
 This reads the latest chain run back through the API (GET /api/workers/logs), writes it as NDJSON and checks the link
 invariant: records are contiguous from 0, and every record's previous_hash equals the prior record's hash, so
@@ -79,7 +80,8 @@ def cmd_audit(args):
                        not result["broken"], {"links": result["links"], "broken": result["broken"]}),
     ]
     lines = [f"Audit chain: {result['records']} records, {result['links']} links, {len(result['broken'])} broken, "
-             f"{len(result['gaps'])} gaps (per Server session, unkeyed: tamper-evident, not a signature)"]
+             f"{len(result['gaps'])} gaps (forwarded, per-session, unkeyed SHA-256 chain: restarts with the Server; "
+             "not a signature or WORM store; verified externally in 3.x)"]
     ok = receipts.write(run_id, command, {"kind": "server-audit-chain", "records_read": args.records},
                         {"source": "GET /api/workers/logs", "chain": "audit_chain"},
                         {"file": f"run/{run_id}/chain.ndjson", **result}, checks, lines)

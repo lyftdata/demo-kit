@@ -313,7 +313,7 @@ curl -s http://127.0.0.1:3512/health                 # {"ok": true}
 | `./kit run cd4-archive-query [--run-id ID]` | Prove a cd4-public run's archive in place: dt=/hour= partitions, exact event ids, class totals, the raw record back out, and the run's silence alert; write a receipt |
 | `./kit run day2-gitops-quarantine` | GitOps validate → plan → apply → plan (no-op) of the `gitops/` Workflow (plain GitOps is included in Community+ and above; where the 3.0.2 CLI refuses it, an edition-check bug fixed in 3.0.3, the same spec is published through the Workflows API and the receipt says so), then one valid and one drifted record: accepted and quarantine lanes read back into a receipt |
 | `./kit edge <secret\|up [NAME]\|down\|status\|remove [NAME]\|reenrol>` | edge-lite: a second, external Worker on this host. `secret` writes a 0600 enrolment secret (never printed) to save in Settings → Security → External worker enrollment; `up` starts the Worker (and prints the equivalent edge-host command); `remove` retires it with the CLI and deletes its local state; `reenrol` shows the Server refusing the retired identity (409). Needs external Workers: Growth+, Enterprise or an Enterprise evaluation |
-| `./kit run edge-alerts [WORKER...]` | E2: a static group over the edge Workers, the kit-owned Edge alert routing Workflow placed on it (Trigger handler → normalise → fan-out → mock SIEM and mock webhook), the governed Trigger `kit_edge_alert_drill` (MCP, admin and user may invoke) fired over MCP as admin (`scripts/mcp_drill.py`), then exactly 1 SIEM row and 1 webhook read back, and the viewer `demo.viewer` refused (HTTP 403). Needs `./kit edge up` and external Workers (Growth+, Enterprise or an Enterprise evaluation) |
+| `./kit run edge-alerts [WORKER...]` | E2: a static group over the edge Workers, the kit-owned Edge alert routing Workflow placed on it (Trigger handler → normalise → fan-out → mock SIEM and mock webhook), the governed Trigger `kit_edge_alert_drill` (MCP, admin and user may invoke) fired over MCP as admin (`scripts/mcp_drill.py`), then exactly 1 SIEM row and 1 webhook read back, and the viewer `demo.viewer` refused (HTTP 403). The deployment is kept across runs; if the group changes, the kit moves it with a Proposal (create, approve, apply), and older Trigger revisions are deactivated so one is active. Needs `./kit edge up` and external Workers (Growth+, Enterprise or an Enterprise evaluation) |
 | `./kit audit [--records N]` | Export the Server's forwarded audit chain (`audit_chain` records in its log stream) and check its links: contiguous from 0, every `previous_hash` equals the prior `hash`. A forwarded, per-session, unkeyed SHA-256 chain: it restarts with the Server, is not a signature or a WORM store, and is verified externally in 3.x (this command). Audit forwarding is Standard, Enterprise or Enterprise evaluation only, and starts at Server startup |
 | `./kit gitops <validate\|plan\|apply> [--json]` | The real `lyftdata git-ops` CLI on `gitops/` (see `gitops/README.md`) |
 | `./kit run confirmed-http` | Deploy the confirmed intake (gate → accept / reply) on `127.0.0.1:3392/orders`, send the 7 requests in `fixtures/confirmed-http/requests.json`, read the record store back, write a receipt; the deployment stays up for your own requests |
@@ -386,6 +386,16 @@ prints: *needs a Community+ licence file at `secrets/community-plus-licence`*
   not built yet.
 - `quickstart-local` stops its deployment after three timer events so the
   counts are final; the deployment stays visible in the UI.
+- **Moving a deployment to another group** uses a Proposal:
+  `POST /api/deployments/{id}/proposals` with `{"target_group_id": …}`, then
+  `POST /api/deployments/proposals/{proposal}/approve` and `…/apply`, or re-plan it
+  with the new target group in the Deployment's Plan tab. A Proposal cannot change
+  the Workflow version, so a new Workflow version gets a fresh deployment.
+- **Only the newest Trigger revision runs**, but the 3.0.2 Triggers page can still
+  mark older revisions active. `./kit run edge-alerts` deactivates them; if you
+  revise a Trigger by hand, deactivate the older revisions from the row menu.
+  Do not deactivate the newest one while older ones are active: the Trigger
+  falls back to the previous revision.
 
 ## Repository layout
 

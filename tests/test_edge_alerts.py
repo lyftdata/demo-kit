@@ -27,5 +27,63 @@ class EdgeAlertsTest(unittest.TestCase):
         self.assertTrue(edge_alerts.GROUP.startswith("kit-"))
 
 
+class FakeApi:
+    """Just enough of the 3.0.2 API for the deployment and Trigger bookkeeping."""
+
+    def __init__(self, deployments, triggers):
+        self.deployments, self.triggers, self.posts = deployments, triggers, []
+
+    def get(self, route):
+        if route == "/api/deployments/workflows":
+            return {"items": [{"id": 3, "name": edge_alerts.WORKFLOW, "version": 1}]}
+        if route == "/api/deployments":
+            return {"deployments": self.deployments}
+        if route == "/api/triggers":
+            return self.triggers
+        if route.endswith("/status"):
+            return {"listener_readiness": {"status": "satisfied"}}
+        raise AssertionError(route)
+
+    def post(self, route, body=None):
+        self.posts.append((route, body))
+        if route.endswith("/proposals"):
+            return {"id": 9}
+        if route == "/api/deployments/plan":
+            return {"plan_hash": "h", "jobs": []}
+        if route == "/api/deployments":
+            return {"id": 20}
+        if route.endswith("/deactivate"):
+            next(t for t in self.triggers if t["revision"] == body["revision"])["is_active"] = False
+        return {}
+
+
+class EdgeAlertsBookkeepingTest(unittest.TestCase):
+    ref = f"{edge_alerts.WORKFLOW}@1"
+
+    def dep(self, group):
+        return {"id": 8, "name": edge_alerts.DEPLOYMENT, "workflow_id": 3, "target_group_id": group}
+
+    def test_same_group_reuses_the_deployment(self):
+        api = FakeApi([self.dep(4)], [])
+        dep_id, _, _ = edge_alerts.deploy_on_group(api, {"id": 4}, self.ref)
+        self.assertEqual(dep_id, 8)
+        self.assertFalse([r for r, _ in api.posts if "proposals" in r or r == "/api/deployments"])
+
+    def test_new_group_moves_with_a_proposal(self):
+        api = FakeApi([self.dep(5)], [])
+        dep_id, _, _ = edge_alerts.deploy_on_group(api, {"id": 4}, self.ref)
+        self.assertEqual(dep_id, 8)
+        routes = [r for r, _ in api.posts]
+        self.assertEqual(routes[:3], ["/api/deployments/8/proposals", "/api/deployments/proposals/9/approve",
+                                      "/api/deployments/proposals/9/apply"])
+        self.assertEqual(api.posts[0][1]["target_group_id"], 4)
+
+    def test_superseded_revisions_are_deactivated_newest_kept(self):
+        revs = [{"slug": edge_alerts.TRIGGER, "revision": n, "is_active": True} for n in (1, 2, 3)]
+        api = FakeApi([], revs)
+        edge_alerts.deactivate_superseded(api)
+        self.assertEqual([(t["revision"], t["is_active"]) for t in revs], [(1, False), (2, False), (3, True)])
+
+
 if __name__ == "__main__":
     unittest.main()

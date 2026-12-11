@@ -5,8 +5,9 @@ Needs external Workers (Growth+, Enterprise or an Enterprise evaluation) and at 
   group       kit-edge-workers, static, the named edge Workers
   Workflow    kit-edge-alert-routing: trigger_handler (internal-messages, tag kit.edge.alert.drill) -> normalize ->
               fan-out (clone) -> mock SIEM (http-post) and mock webhook (http-post)
-  deployment  kit-edge-alert-routing, placed on the group
-  Trigger     kit_edge_alert_drill -> the deployed trigger_handler Job; published for MCP; admins and users may invoke
+  deployment  kit-edge-alert-routing, placed on the group; kept across runs, moved with a Proposal if the group changes
+  Trigger     kit_edge_alert_drill -> the deployed trigger_handler Job; published for MCP; admins and users may invoke;
+              older revisions are deactivated so one revision is active
   viewer      demo.viewer (role viewer; password in secrets/demo-viewer-password, 0600, written by ./kit)
 ./kit run edge-alerts then invokes the Trigger over MCP as admin (scripts/mcp_drill.py), reads both mocks back for the
 run marker (exactly 1 SIEM row and 1 webhook), checks that the viewer cannot invoke it (HTTP 403) and writes a receipt.
@@ -125,22 +126,57 @@ def publish_workflow(api):
     return f"{WORKFLOW}@{version}"
 
 
+def move_to_group(api, dep_id, group_id):
+    """Move a deployment to another group in place: a Proposal, approved, then applied (the supported move)."""
+    proposal = api.post(f"/api/deployments/{dep_id}/proposals",
+                        {"target_group_id": group_id, "summary": f"Move {DEPLOYMENT} to {GROUP}"})
+    pid = proposal.get("id") or proposal.get("proposal_id")
+    api.post(f"/api/deployments/proposals/{pid}/approve")
+    api.post(f"/api/deployments/proposals/{pid}/apply")
+    return pid
+
+
 def deploy_on_group(api, group, ref):
-    """A fresh deployment on the edge group each run, as the kit's other scenarios do (3.0.2 has no retarget)."""
-    deploy.remove_named(api, DEPLOYMENT)
-    dep = api.post("/api/deployments", {"name": DEPLOYMENT, "workflow_ref": ref, "target_group_id": group["id"],
-                                        "desired_state": {}})
-    plan = api.post("/api/deployments/plan", {"deployment_id": dep["id"]})
-    api.post("/api/deployments/apply", {"deployment_id": dep["id"], "plan_hash": plan["plan_hash"]})
-    status = deploy.wait_ready(api, dep["id"], timeout=240)
-    return dep["id"], plan, status
+    """Keep one deployment on the edge group: reuse it, move it with a Proposal if the group changed, else create it.
+
+    A Proposal moves a deployment between groups but cannot change its Workflow version, so a new Workflow version
+    still gets a fresh deployment."""
+    name, version = ref.split("@")
+    wf_id = next(w["id"] for w in api.get("/api/deployments/workflows")["items"]
+                 if w.get("name") == name and str(w.get("version")) == version)
+    existing = deploy.deployments_named(api, DEPLOYMENT)
+    keep = next((d for d in existing if d.get("workflow_id") == wf_id), None)
+    for d in existing:
+        if d is not keep:
+            deploy.remove(api, d["id"])
+    if keep and keep.get("target_group_id") != group["id"]:
+        move_to_group(api, keep["id"], group["id"])
+    if not keep:
+        keep = api.post("/api/deployments", {"name": DEPLOYMENT, "workflow_ref": ref, "target_group_id": group["id"],
+                                             "desired_state": {}})
+    plan = api.post("/api/deployments/plan", {"deployment_id": keep["id"]})
+    api.post("/api/deployments/apply", {"deployment_id": keep["id"], "plan_hash": plan["plan_hash"]})
+    status = deploy.wait_ready(api, keep["id"], timeout=240)
+    return keep["id"], plan, status
+
+
+def trigger_revisions(api):
+    listed = api.get("/api/triggers") or []
+    listed = listed if isinstance(listed, list) else listed.get("triggers", [])
+    return sorted((t for t in listed if t.get("slug") == TRIGGER), key=lambda t: t.get("revision", 0), reverse=True)
+
+
+def deactivate_superseded(api):
+    """Only the newest revision runs; deactivate the older active ones so the Triggers page lists one active."""
+    revs = trigger_revisions(api)
+    for t in revs[1:]:
+        if t.get("is_active"):
+            api.post(f"/api/triggers/{TRIGGER}/deactivate", {"revision": t["revision"], "tenant_id": "default"})
 
 
 def publish_trigger(api, dep_id):
     target = f"trigger_handler-kit-edge-alert-trigger-handler--d{dep_id}"
-    listed = api.get("/api/triggers") or []
-    listed = listed if isinstance(listed, list) else listed.get("triggers", [])
-    existing = [t for t in listed if t.get("slug") == TRIGGER]
+    existing = trigger_revisions(api)
     spec = {"slug": TRIGGER, "tenant_id": "default", "display_name": "Edge alert drill",
             "description": "Synthetic alert drill for the kit's edge alert routing: one alert to the SIEM and the webhook.",
             "parameter_schema": {"type": "object", "properties": {"run_id": {"type": "string"},
@@ -151,10 +187,11 @@ def publish_trigger(api, dep_id):
             "publication": {"mcp": True, "ui_admin": True, "ui_user": False},
             "invoke_policy": {"allow_admin": True, "allow_user": True, "per_user_invocation_window_seconds": 10}}
     if existing:
-        if existing[0].get("target_job_name") != target:
+        if existing[0].get("target_job_name") != target or not existing[0].get("is_active"):
             api.post(f"/api/triggers/{TRIGGER}/revise", spec)
     else:
         api.post("/api/triggers/publish", spec)
+    deactivate_superseded(api)
     return target
 
 

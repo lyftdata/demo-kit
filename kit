@@ -311,8 +311,8 @@ cmd_run() {
       local probe
       probe=$(gitops_cli validate --json 2>&1) || true
       if printf '%s' "$probe" | grep -q 'not available in Community Edition'; then
-        say "GitOps: the 3.0.2 CLI refuses this licence (\"GitOps is not available in Community Edition\")."
-        say "Publishing the same gitops/ Workflow spec through the Workflows API; the GitOps beat needs an edition with GitOps."
+        say "GitOps: the CLI refused (\"GitOps is not available in Community Edition\"): $BUG_NOTE."
+        say "Plain GitOps is included in Community+ and above. Publishing the same gitops/ Workflow spec through the Workflows API."
         tools publish-day2 >/dev/null
         tools run-day2 "$@"
       else
@@ -327,6 +327,7 @@ cmd_run() {
 
 # edge-lite: a second Worker container on this host, as an edge host would run one. The enrolment secret lives only
 # in secrets/ (0600) and is never printed.
+BUG_NOTE="3.0.2 CLI edition-check bug; fixed in 3.0.3"
 EDGE_ENROL_FILE=secrets/edge-enrollment-secret
 EDGE_RETIRED=secrets/edge-retired-worker-id
 cli() { dc run --rm -T --entrypoint lyftdata catalog-init "$@"; }

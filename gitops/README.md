@@ -20,7 +20,8 @@ or apply them:
 The Workflow imports two kit blueprints that `./kit run day2-gitops-quarantine` publishes first
 (`kit-day2-file-feed@1` and `kit-contract-gate@1`), and the built-in log blueprint for both lanes.
 
-**Edition.** GitOps is Beta in LyftData 3.0.x, and the 3.0.2 CLI refuses it unless the Server reports a licensed
-edition: on Community+ it answers "GitOps is not available in Community Edition". On such a licence
-`./kit run day2-gitops-quarantine` says so, publishes the same spec through the Workflows API instead, and still
-proves the quarantine lane. Its receipt records that the GitOps beat did not run.
+**Edition.** Plain GitOps (validate, plan, apply, environments, drift, history, rollback) is included in Community+
+and above; approval-gated promotion needs Standard or Enterprise. The 3.0.2 CLI has an edition-check bug (fixed in
+3.0.3): on Community+ it answers "GitOps is not available in Community Edition". There `./kit run
+day2-gitops-quarantine` says so, publishes the same spec through the Workflows API instead, and still proves the
+quarantine lane; its receipt records that the GitOps beat did not run because of the CLI bug.

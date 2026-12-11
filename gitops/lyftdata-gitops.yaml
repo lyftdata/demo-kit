@@ -1,4 +1,4 @@
-# GitOps manifest for the day2-gitops-quarantine scenario (GitOps is Beta in LyftData 3.0.x).
+# GitOps manifest for the day2-gitops-quarantine scenario.
 # LyftData does not pull from Git: the CLI reads this manifest and the files it includes, and sends them to the
 # Server to validate, plan or apply. The source block is provenance only; ./kit gitops fills commit_sha from this
 # repository's current commit.

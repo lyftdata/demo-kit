@@ -4,20 +4,40 @@
   "version": 1,
   "title": "Day-2 operations: a Workflow managed as code (GitOps) and a quarantine lane for drifted records",
   "status": "ready",
-  "status_label": "ready: quarantine proven under Community+; GitOps proven under an Enterprise evaluation (the 3.0.2 CLI refuses GitOps on Community+)",
+  "status_label": "ready: quarantine proven under Community+; GitOps proven under an Enterprise evaluation (plain GitOps is included in Community+ and above; the 3.0.2 CLI refuses it there, an edition-check bug fixed in 3.0.3)",
   "required_edition": "community-plus",
   "community_clean": false,
-  "edition_note": "Community+: the Workflow and its native-DSL contract gate. GitOps (Beta): the 3.0.2 CLI refuses it unless the Server reports a licensed edition, so on Community+ the same gitops/ spec is published through the Workflows API and the receipt says the GitOps beat did not run. Audit forwarding needs the advanced set and is not part of this manifest.",
-  "workflow": {"ref": "kit-contract-check-quarantine@1", "owner": "kit"},
+  "edition_note": "Community+: the Workflow and its native-DSL contract gate, and plain GitOps (validate, plan, apply). Approval-gated promotion needs Standard or Enterprise. The 3.0.2 CLI refuses GitOps on Community+ (3.0.2 CLI edition-check bug; fixed in 3.0.3), so there the same gitops/ spec is published through the Workflows API and the receipt says the GitOps beat did not run. Audit forwarding needs the advanced set and is not part of this manifest.",
+  "workflow": {
+    "ref": "kit-contract-check-quarantine@1",
+    "owner": "kit"
+  },
   "sources": [
-    {"id": "records-drop", "connector": "files", "path": "/kit/input/day2/*.jsonl"}
+    {
+      "id": "records-drop",
+      "connector": "files",
+      "path": "/kit/input/day2/*.jsonl"
+    }
   ],
   "destinations": [
-    {"id": "accepted", "connector": "file", "path": "/tmp/kit/day2/accepted.jsonl"},
-    {"id": "quarantine", "connector": "file", "path": "/tmp/kit/day2/quarantine.jsonl"}
+    {
+      "id": "accepted",
+      "connector": "file",
+      "path": "/tmp/kit/day2/accepted.jsonl"
+    },
+    {
+      "id": "quarantine",
+      "connector": "file",
+      "path": "/tmp/kit/day2/quarantine.jsonl"
+    }
   ],
   "catalog": [],
-  "datagen": {"kind": "kit-fixture", "fixture": "fixtures/day2/records.jsonl", "records": 2, "min_events": 2},
+  "datagen": {
+    "kind": "kit-fixture",
+    "fixture": "fixtures/day2/records.jsonl",
+    "records": 2,
+    "min_events": 2
+  },
   "dependencies": [
     "gitops/: lyftdata-gitops.yaml and workflows/contract-check-quarantine.workflow.yaml (name, version, status, published, manifest), driven by ./kit gitops validate | plan | apply through the real CLI.",
     "Kit blueprints kit-day2-file-feed@1 and kit-contract-gate@1 (native DSL: add with a condition), published by ./kit run before the spec is planned.",

@@ -33,6 +33,7 @@ SPEC = pathlib.Path("/kit/repo/gitops/workflows/contract-check-quarantine.workfl
 CH_IN = {"worker-channel": {"worker-channel-name": "in"}}
 CH_OUT = {"worker-channel": {"worker-channel-name": "out"}}
 REASON = "contract service-event-v1: latency_ms is missing or not a number"
+CLI_BUG = "3.0.2 CLI edition-check bug; fixed in 3.0.3"
 
 
 def blueprints():
@@ -259,9 +260,9 @@ def cmd_run(args):
                                                                          "source_limit", "destination_limit")}}
     generator = {"kind": "kit-fixture", "fixture": "fixtures/day2/records.jsonl", "records": len(rows)}
     gitops_line = ("GitOps: " + " -> ".join(f"{v} {json.dumps(c, separators=(',', ':'))}" for v, c in steps)
-                   if steps else "GitOps beat: not run on this licence (the 3.0.2 CLI refuses GitOps unless the "
-                   "Server reports a licensed edition); the same gitops/ spec was published through the Workflows API")
-    flow["gitops_status"] = "ran" if steps else "not run on this licence"
+                   if steps else f"GitOps beat: not run ({CLI_BUG}: the CLI refused GitOps although the Server includes "
+                   "plain GitOps in Community+ and above); the same gitops/ spec was published through the Workflows API")
+    flow["gitops_status"] = "ran" if steps else f"not run: {CLI_BUG}"
     lines = [gitops_line,
              f"Accepted ({destination['accepted']['path']}): " + ", ".join(r.get("record_id", "?") for r in accepted),
              f"Quarantine ({destination['quarantine']['path']}): " + ", ".join(

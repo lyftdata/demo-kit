@@ -26,9 +26,9 @@ ARCHIVE = {"bucket": "kit-archive", "endpoint": "http://object-store:9000", "reg
 SECRET_SCOPE = "kit"
 
 CATALOG_PARTS = {
-    "security-siem-panos-normalize": 2,
-    "security-siem-topology-enrich": 1,
-    "security-siem-reduction-classify": 2,
+    "security-siem-panos-normalize": 3,
+    "security-siem-topology-enrich": 2,
+    "security-siem-reduction-classify": 3,
 }
 
 CH_IN = {"worker-channel": {"worker-channel-name": "in"}}

@@ -38,7 +38,7 @@ THREATS = [("Suspicious DNS Query", "spyware"), ("SSH Brute Force Attempt", "vul
 # (kind, weight). Weights sum to 100.
 MIX = [("traffic_allow", 45), ("traffic_deny", 10), ("gp_latency", 10), ("gp_logon", 10),
        ("url", 10), ("threat", 10), ("wildfire", 5)]
-# Expected reduction disposition per kind (security-siem-reduction-classify@2 plus the kit's guard).
+# Expected reduction disposition per kind (security-siem-reduction-classify@3 plus the kit's guard).
 RETAINED_KINDS = {"traffic_deny", "gp_logon", "url", "threat", "wildfire"}
 
 

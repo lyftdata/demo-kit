@@ -345,7 +345,7 @@ def self_test():
                   base64.b64encode(b"a perfectly ordinary sentence").decode(),
                   "https://docs.lyftdata.com/guide", "https://www.lyftdata.com", "https://downloads.lyftdata.com/eap/latest/RELEASE.json",
                   "mailto:hello@lyftdata.com", "https://lyftdata.com/", "ghcr.io/lyftdata/dist:v3.0.0",
-                  "LYFTDATA_ADMIN_INIT_PASSWORD=${ADMIN}", "quickstart-file-store-roundtrip@3",
+                  "LYFTDATA_ADMIN_INIT_PASSWORD=${ADMIN}", "quickstart-file-store-roundtrip@3", "/api/users/list",
                   'print("a", "b")', 'x = {"key": "value"}']
         false_positives = [b for b in benign if scan_text("benign", b)]
         # History coverage: a planted sample that is committed and then removed

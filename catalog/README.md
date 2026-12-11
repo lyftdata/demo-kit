@@ -3,10 +3,10 @@
 `demo-bundle.json` is a genuine LyftData Catalog bundle (bundle schema 1),
 built by the Catalog repository's tooling from the `v3-first-proof` cohort:
 
-- `workflow:quickstart-file-store-roundtrip@3` — Quickstart: Observability
+- `workflow:quickstart-file-store-roundtrip@4` — Quickstart: Observability
   Cost Control;
-- `blueprint:quickstart-sample-telemetry-source@1`;
-- `blueprint:quickstart-observability-decision@1`.
+- `blueprint:quickstart-sample-telemetry-source@2`;
+- `blueprint:quickstart-observability-decision@2`.
 
 It needs LyftData 3.0.0 or later. `./kit up` imports it with
 `lyftdata deployments catalog import --file catalog/demo-bundle.json --json`
@@ -23,9 +23,9 @@ time, so the shipped file is pinned by `demo-bundle.json.sha256`.
 `scripts/verify-catalog.sh` checks both.
 
 `security-bundle.json` holds the three security blueprints `cd4-public`
-uses: `security-siem-panos-normalize@2` (PAN-OS JSON to OCSF 1.8.0, keeping
-the original record in `unmapped.source`), `security-siem-topology-enrich@1`
-(synthetic topology labels) and `security-siem-reduction-classify@2`
+uses: `security-siem-panos-normalize@3` (PAN-OS JSON to OCSF 1.8.0, keeping
+the original record in `unmapped.source`), `security-siem-topology-enrich@2`
+(synthetic topology labels) and `security-siem-reduction-classify@3`
 (reason-coded reduction). It is built from the same Catalog revision with a
 three-item cohort; `security-PROVENANCE.json` records how, and
 `security-bundle.json.sha256` pins the file. `./kit activate` imports both

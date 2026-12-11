@@ -34,9 +34,9 @@
   }
  ],
  "catalog": [
-  "blueprint:security-siem-panos-normalize@2",
-  "blueprint:security-siem-topology-enrich@1",
-  "blueprint:security-siem-reduction-classify@2"
+  "blueprint:security-siem-panos-normalize@3",
+  "blueprint:security-siem-topology-enrich@2",
+  "blueprint:security-siem-reduction-classify@3"
  ],
  "datagen": {
   "kind": "kit-synthetic",

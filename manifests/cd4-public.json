@@ -17,9 +17,9 @@
     {"id": "mock-webhook", "connector": "http-post", "url": "http://mock-webhook:8080/ingest"}
   ],
   "catalog": [
-    "blueprint:security-siem-panos-normalize@2",
-    "blueprint:security-siem-topology-enrich@1",
-    "blueprint:security-siem-reduction-classify@2"
+    "blueprint:security-siem-panos-normalize@3",
+    "blueprint:security-siem-topology-enrich@2",
+    "blueprint:security-siem-reduction-classify@3"
   ],
   "datagen": {"kind": "kit-synthetic", "generator": "panos_synth", "count": 240, "seed": 7, "min_events": 120},
   "dependencies": [

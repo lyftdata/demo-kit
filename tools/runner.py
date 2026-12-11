@@ -128,7 +128,7 @@ def cmd_run_quickstart(args):
         receipts.check("every row carries the policy decision fields", decided),
         receipts.check("no job errors", flow["error_count"] == 0, flow["error_count"]),
     ]
-    generator = {"kind": "workflow timer source (quickstart-sample-telemetry-source@1)",
+    generator = {"kind": "workflow timer source (quickstart-sample-telemetry-source@2)",
                  "interval": m["datagen"]["interval"], "event_count": source["output_events"],
                  "note": "Timer events are produced inside Product by the Catalog source."}
     ok = receipts.write(run_id, command, generator, flow, destination, checks, [

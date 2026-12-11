@@ -1,26 +1,26 @@
 {
-  "bundle_id": "catalog-demo-kit-security-2f0d3c849077ad0bb18af811dc411fa996f0a15f5ae4f3b02c591dd112384d39",
-  "file_sha256": "541167eb1f6b7adca5e20596c9f174be2e557bf2615bc15db89bde4337c3516b",
+  "bundle_id": "catalog-demo-kit-security-dcdaa04ab5327eab393c163a5cd1f993055aacd58ce526b41f4c3fe0bcb59c15",
+  "file_sha256": "a5ff04838c54bee24a5de86c14e02d69c45ff33eafa00f0a2f2078c16e69ec62",
   "bundle_schema_version": 1,
   "source": {
     "repository": "lyftdata/catalog",
-    "revision": "c5ea1acd67f2de88e39eba36ca564b13489aa098",
+    "revision": "805534486b5beadcc5d8fcc3a2ac9c6b7864e340",
     "cohort": "demo-kit-security",
-    "cohort_note": "A three-blueprint cohort defined for this kit (the security-siem-* blueprints below, unchanged at the revision above); the cohort file is not part of the Catalog revision.",
+    "cohort_note": "A three-blueprint cohort defined for this kit (the security-siem-* blueprints below); its item text is copied from the public customer-catalog cohort at the revision above; the cohort file is not part of the Catalog revision.",
     "build_command": "cargo xtask verify-cohort --cohort demo-kit-security && cargo xtask build-bundle --cohort demo-kit-security --out <file>",
-    "embedded_source_revision": "worktree-sha256:e7e87fb01625fd15e208901a00999ddfda5a6bf1e1afb232fb2162487cb3c343",
-    "revision_mapping": "The Catalog build tool records a worktree hash instead of a commit when the tree has uncommitted files. The bundle was built from Catalog revision c5ea1acd67f2de88e39eba36ca564b13489aa098 plus the uncommitted demo-kit-security cohort file only, which yields the embedded worktree-sha256:e7e87fb0... recorded on each item. The three blueprint directories were verified byte-identical to c5ea1acd67f2de88e39eba36ca564b13489aa098 (git diff --quiet) on 2026-12-07."
+    "embedded_source_revision": "worktree-sha256:95bec9f29baf1577a774354e3aa0ffc557313b2ec5d526c85264d2217a741f2e",
+    "revision_mapping": "The Catalog build tool records a worktree hash instead of a commit when the tree has uncommitted files. The bundle was built from Catalog revision 805534486b5beadcc5d8fcc3a2ac9c6b7864e340 plus the uncommitted demo-kit-security cohort file only. The three blueprint directories were verified byte-identical to 805534486b5beadcc5d8fcc3a2ac9c6b7864e340 (git diff --quiet) on 2026-12-11."
   },
   "compat": {
     "min_server_semver": "3.0.0"
   },
   "items": [
-    "blueprints:security-siem-panos-normalize@2",
-    "blueprints:security-siem-reduction-classify@2",
-    "blueprints:security-siem-topology-enrich@1"
+    "blueprints:security-siem-panos-normalize@3",
+    "blueprints:security-siem-reduction-classify@3",
+    "blueprints:security-siem-topology-enrich@2"
   ],
   "licence": "PENDING: redistribution of these Catalog parts under this repository's Apache License 2.0 needs a decision; the Catalog repository carries no LICENSE file.",
-  "public_review": "Name scan clean (2026-12-07). Content: JavaScript PAN-OS to OCSF 1.8.0 normalisation, synthetic RFC 1918 / RFC 5737 topology labels, and reason-coded reduction classification; no credentials, hosts, partner, customer or internal names.",
+  "public_review": "Name scan clean (2026-12-11, refresh from Catalog 8055344). Content: JavaScript PAN-OS to OCSF 1.8.0 normalisation, synthetic RFC 1918 / RFC 5737 topology labels, and reason-coded reduction classification; logic identical to the previous @2/@1/@2 (text-only version bumps); no credentials, hosts, partner, customer or internal names.",
   "notes": [
     "bundle_id is content-addressed and stable across rebuilds of the same source; the file SHA-256 changes per build because generated_at_ns is embedded, so the shipped file is pinned by its own SHA-256.",
     "A local --file import does not verify a Portal signature."

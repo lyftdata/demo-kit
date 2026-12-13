@@ -429,7 +429,7 @@ case "${1:-}" in
     case "${1:-}" in validate|plan|apply) ;; *) die "usage: ./kit gitops <validate|plan|apply> [--json]" ;; esac
     login; tools prepare-day2 >/dev/null; gitops_cli "$@" ;;
   status) dc ps; if [ -n "$(dc ps -q lyftdata 2>/dev/null)" ]; then tools status; fi ;;
-  down) dc --profile tools down --remove-orphans ;;
+  down) dc --profile tools --profile edge down --remove-orphans ;;
   reset) shift; cmd_reset "$@" ;;
   *) usage ;;
 esac

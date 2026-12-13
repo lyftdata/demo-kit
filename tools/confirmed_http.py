@@ -11,9 +11,10 @@ The record store (services/record-store) is a demo system-of-record, not a LyftD
 
 ./kit run confirmed-http publishes and deploys the Workflow, sends the seven requests in
 fixtures/confirmed-http/requests.json (switching the store's stall mode where a row needs it), reads the store back and
-writes a receipt. The deployment stays up afterwards, so you can send your own requests to 127.0.0.1:3392.
+writes a receipt. The deployment stays up afterwards, so you can send your own requests to 127.0.0.1:3392 (or the .env CONFIRMED_HTTP_PORT).
 """
 import json
+import os
 import pathlib
 import time
 import urllib.error
@@ -29,7 +30,8 @@ WORKFLOW = "kit-confirmed-http-intake"
 DEPLOYMENT = "kit-confirmed-http"
 LISTEN = "0.0.0.0:3392"
 PATH = "/orders"
-INTAKE_URL = "http://lyftdata:3392/orders"   # from the kit-tools container; the host uses 127.0.0.1:3392
+INTAKE_URL = "http://lyftdata:3392/orders"   # from the kit-tools container
+HOST_INTAKE = f"127.0.0.1:{os.environ.get('CONFIRMED_HTTP_PORT', '3392')}"   # from the host (.env CONFIRMED_HTTP_PORT)
 STORE = "http://record-store:8080"
 DEMO_BEARER = "demo-token-0000"                 # obviously-demo bearer token, never a real credential
 DEADLINE_SECONDS = 8
@@ -238,7 +240,7 @@ def send(auth, body, timeout=20):
 
 def host_curl(auth, body):
     """The same request as a learner would send it from the host."""
-    return (f"curl -i -X POST http://127.0.0.1:3392{PATH} -H 'Authorization: {auth}' "
+    return (f"curl -i -X POST http://{HOST_INTAKE}{PATH} -H 'Authorization: {auth}' "
             f"-H 'Content-Type: application/json' -d '{body}'")
 
 
@@ -295,7 +297,7 @@ def cmd_run(_args):
     stamp = datetime.now(SAST).strftime("%Y%m%dT%H%M%S")
     run_id = f"confirmed-http-{stamp}"
     command = command_doc(api, "confirmed-http", {"run_id": run_id, "workflow": WORKFLOW, "deployment": DEPLOYMENT,
-                                                  "intake": f"127.0.0.1:3392{PATH}", "record_store": STORE})
+                                                  "intake": f"{HOST_INTAKE}{PATH}", "record_store": STORE})
     _log(f"record store: {_store('GET', '/health')['label']}")
     deploy.ensure_group(api)
     ref = publish_workflow(api)
@@ -337,7 +339,7 @@ def cmd_run(_args):
     lines += [f"Record store ({listing['label']}): {len(run_rows)} rows this run: "
               f"{', '.join(sorted(x['record_id'] for x in run_rows))}",
               "Known 3.0.2 gap, disclosed: the 503 at the listener deadline carries no Retry-After.",
-              f"The deployment {DEPLOYMENT} stays up: send your own requests to http://127.0.0.1:3392{PATH}."]
+              f"The deployment {DEPLOYMENT} stays up: send your own requests to http://{HOST_INTAKE}{PATH}."]
     ok = receipts.write(run_id, command, generator, flow, destination, checks, lines)
     raise SystemExit(0 if ok else 1)
 

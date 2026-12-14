@@ -21,6 +21,8 @@ import hashlib
 import json
 import os
 import re
+import signal
+import sys
 import threading
 import time
 from datetime import datetime, timezone
@@ -161,6 +163,7 @@ def main():
     args = parser.parse_args()
     store = Store(args.data_dir, args.stall_seconds, args.hang_seconds)
     print(f"record-store ({LABEL}) listening on {args.host}:{args.port}, data in {args.data_dir}", flush=True)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # quick `docker compose down`
     ThreadingHTTPServer((args.host, args.port), handler_for(store)).serve_forever()
 
 

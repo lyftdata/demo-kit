@@ -13,6 +13,8 @@ Rows are appended to /data/<name>.jsonl so readback survives a restart.
 import argparse
 import json
 import pathlib
+import signal
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -86,4 +88,6 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+# Exit on SIGTERM so `docker compose down` doesn't wait out the stop timeout.
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 ThreadingHTTPServer(("0.0.0.0", args.port), Handler).serve_forever()

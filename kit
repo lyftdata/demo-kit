@@ -158,10 +158,14 @@ fix_read_perms() {
   [ "$fixed" = 0 ] || say "Made $fixed kit paths readable by the kit's containers (the clone's umask was restrictive)."
 }
 
-preflight() {
+require_tools() {
   command -v docker >/dev/null || die "Docker is required."
   docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required."
   command -v python3 >/dev/null || die "python3 is required on the host for secret generation."
+}
+
+preflight() {
+  require_tools
   local free_kb
   free_kb=$(df -Pk . | awk 'NR==2 {print $4}')
   [ "$free_kb" -ge $((5 * 1024 * 1024)) ] || die "Less than 5 GiB free on this filesystem."
@@ -172,10 +176,11 @@ preflight() {
   else
     scripts/verify-image-digest.sh
   fi
-  if [ -z "$(dc ps -q lyftdata 2>/dev/null)" ]; then
+  if [ -z "$(dc ps -q 2>/dev/null)" ]; then
     # shellcheck disable=SC1091
     set -a; . ./.env; set +a
-    for p in "${LYFTDATA_PORT:-3300}" "${MOCK_SIEM_PORT:-3381}" "${MOCK_WEBHOOK_PORT:-3382}" "${OBJECT_STORE_PORT:-3390}"; do
+    for p in "${LYFTDATA_PORT:-3300}" "${MOCK_SIEM_PORT:-3381}" "${MOCK_WEBHOOK_PORT:-3382}" "${OBJECT_STORE_PORT:-3390}" \
+             "${CONFIRMED_HTTP_PORT:-3392}" "${RECORD_STORE_PORT:-3393}"; do
       port_free "$p" || die "Port 127.0.0.1:$p is in use. Change it in .env."
     done
   fi
@@ -213,9 +218,13 @@ catalog_import() {
 }
 
 cmd_up() {
+  require_tools
   ensure_local_files
   eula
   preflight
+  if [ -z "$(docker images -q lyftdata-demo-kit/kit-tools:local 2>/dev/null)" ]; then
+    say "Building the kit's local helper images (first run only, about 3 minutes)…"
+  fi
   dc build --quiet kit-tools mock-siem record-store
   dc up -d lyftdata mock-siem mock-webhook object-store record-store
   dc run --rm -T kit-wait >/dev/null || die "LyftData did not become live."
@@ -235,21 +244,36 @@ cmd_up() {
   fi
 }
 
+# Run licence-activate with stdin from "$1" (or the terminal); on failure show the CLI's reason, with anything
+# token-like redacted, instead of swallowing it.
+activate_run() {
+  local out rc=0
+  if [ -n "${1:-}" ]; then out=$(dc run --rm -T licence-activate < "$1" 2>&1) || rc=$?
+  else out=$(dc run --rm -T licence-activate 2>&1) || rc=$?; fi
+  [ "$rc" = 0 ] && return 0
+  say "Activation failed. The CLI said:"
+  printf '%s\n' "$out" | grep -v -E '^ ?(Container|Network|Volume) ' \
+    | sed -E 's/eyJ[A-Za-z0-9._-]{8,}/<redacted>/g; s/pag_[A-Za-z0-9_-]+/<redacted>/g' | tail -n 6 >&2
+  exit 1
+}
+
 cmd_activate() {
+  say "Note: a Portal activation token or an evaluation licence can be single-use. After activating, reset the"
+  say "demo with ./kit clean --yes (keeps the licence), not ./kit reset --yes (deletes it with the Server state)."
   ensure_local_files
   fix_read_perms   # the Catalog import after activation reads catalog/ as a non-root user
   login
   if [ "${1:-}" = --file ]; then
     [ -r "${2:-}" ] || die "Licence file is not readable."
-    dc run --rm -T licence-activate < "$2" >/dev/null 2>&1 || die "Activation failed."
+    activate_run "$2"
   elif [ "$licence_source" = dev-local ]; then
     local dev
     dev=$(sed -n 's/^x-kit-dev-licence: //p' compose.local.yaml)
     [ -r "$dev" ] || die "compose.local.yaml names no readable x-kit-dev-licence."
-    dc run --rm -T licence-activate < "$dev" >/dev/null 2>&1 || die "Activation failed."
+    activate_run "$dev"
   else
     [ -t 0 ] && say "Paste the licence JWT or Portal activation token, then press Ctrl-D:"
-    dc run --rm -T licence-activate >/dev/null 2>&1 || die "Activation failed."
+    activate_run
   fi
   licensed || die "The server still reports no signed licence."
   catalog_import
@@ -283,11 +307,12 @@ manifest_status() {
 cmd_reset() {
   [ "${1:-}" = --yes ] || die "reset removes this kit's volumes (state, archive, receipts). Re-run: ./kit reset --yes"
   local declared allowed name rc=0
-  declared=$(dc_base --profile tools config --volumes | sort | tr '\n' ' ')
+  # Every top-level volume compose.yaml declares (compose itself omits volumes no enabled service mounts).
+  declared=$(awk '/^volumes:/ {f=1; next} f && /^[^ #]/ {f=0} f && /^  [A-Za-z0-9_-]+:/ {sub(/^  /, ""); sub(/:.*/, ""); print}' compose.yaml | sort | tr '\n' ' ')
   allowed=$(printf '%s\n' "${KIT_VOLUMES[@]}" | sort | tr '\n' ' ')
   [ "$declared" = "$allowed" ] || die "compose.yaml volumes ($declared) differ from the reset allowlist ($allowed); fix kit first."
   # No --volumes and no --remove-orphans: overlay services and their volumes are left alone.
-  dc_base --profile tools down || rc=$?
+  dc_base --profile tools --profile edge down || rc=$?
   [ "$rc" = 0 ] || say "compose down reported an error (an overlay container may still use the network); continuing."
   for name in "${KIT_VOLUMES[@]}"; do
     name="${project}_$name"

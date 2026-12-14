@@ -337,7 +337,7 @@ curl -s http://127.0.0.1:3512/health                 # {"ok": true}
 | `./kit mcp [--write]` | LyftData MCP server on stdio for a local agent; `read_only` unless `--write` |
 | `./kit mcp --probe` / `./kit mcp print-config [--write] [--client claude\|codex\|t3\|json]` | Check both MCP tiers answer (tool counts, seconds); print ready-to-paste client configuration |
 | `./kit run agent-harness [--verify]` | No licence needed. Stage the drifted fixture and the starter Job and show the gap; `--verify` reads the mock SIEM back |
-| `./kit activate [--file PATH]` | Activate a licence or Portal activation token, then import the Catalog bundle |
+| `./kit activate [--file PATH]` | Activate a licence or Portal activation token, then import the Catalog bundle. A failure shows the CLI's reason. An activation token or evaluation licence can be single-use: afterwards, reset the demo with `./kit clean --yes`, not `./kit reset --yes` |
 | `./kit run quickstart-local` | Deploy the Catalog Quickstart, read its file-store output back, write a receipt |
 | `./kit run cd4-public [--count N] [--seed S]` | Deploy the firewall reduction demo, publish the synthetic feed with the silence beat, read every destination back, write a receipt |
 | `./kit query <objects\|count\|classes\|raw> [EVENT_ID] [--run-id ID]` | Read the cd4-public Parquet archive in place (pyarrow over the local object store): partitions, counts, rows by OCSF class, or one event's original record; each prints its DuckDB SQL equivalent |

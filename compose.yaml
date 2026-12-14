@@ -39,7 +39,7 @@ services:
   kit-wait:
     image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
     profiles: [tools]
-    command: ["curl", "-fsS", "--retry", "90", "--retry-delay", "2", "--retry-all-errors", "--max-time", "5", "http://lyftdata:3000/api/liveness"]
+    command: ["curl", "-fs", "--retry", "90", "--retry-delay", "2", "--retry-all-errors", "--max-time", "5", "http://lyftdata:3000/api/liveness"]
     restart: "no"
 
   # One-shot CLI helpers on the same pinned Product image (exec form).
@@ -95,6 +95,7 @@ services:
   mock-siem:
     build: ./services/mock-http
     image: lyftdata-demo-kit/mock-http:local
+    init: true
     command: ["--name", "mock-siem", "--port", "8080"]
     ports:
       - "127.0.0.1:${MOCK_SIEM_PORT:-3381}:8080"
@@ -103,6 +104,7 @@ services:
 
   mock-webhook:
     image: lyftdata-demo-kit/mock-http:local
+    init: true
     command: ["--name", "mock-webhook", "--port", "8080"]
     depends_on: [mock-siem]
     ports:
@@ -129,6 +131,7 @@ services:
   record-store:
     build: ./services/record-store
     image: lyftdata-demo-kit/record-store:local
+    init: true
     ports:
       - "127.0.0.1:${RECORD_STORE_PORT:-3393}:8080"
     volumes:

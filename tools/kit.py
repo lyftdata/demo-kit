@@ -136,6 +136,7 @@ def main():
     from edge_alerts import add_edge_alerts_commands  # noqa: E402
     from doctor import add_doctor_command  # noqa: E402
     from kit_operator import add_operator_commands  # noqa: E402
+    from clean import add_clean_command  # noqa: E402
 
     parser = argparse.ArgumentParser(prog="kit-tools")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -163,6 +164,7 @@ def main():
     add_edge_alerts_commands(sub)
     add_doctor_command(sub)
     add_operator_commands(sub)
+    add_clean_command(sub)
     args = parser.parse_args()
     args.fn(args)
 

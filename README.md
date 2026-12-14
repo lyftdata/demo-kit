@@ -332,6 +332,7 @@ curl -s http://127.0.0.1:3512/health                 # {"ok": true}
 | `./kit doctor` | The start card: URLs, licence, Workers, deployments, Operator, metrics freshness, MCP probe (read-only; also printed by `./kit up`) |
 | `./kit operator <setup\|status\|off>` | LyftData Operator with the key in `secrets/operator.env`; the first-use consent stays a click in the UI |
 | `./kit restart` | Restart the LyftData Server only, keeping state; clears a stalled metrics intake |
+| `./kit clean --yes` | Presenter reset, **licence kept**: remove every deployment (overlays included) and overlay credential, empty the input drops, wipe the mock SIEM, webhook, record store and object store data and the kit's file outputs, then print the start card. It makes no licence call, so a single-use evaluation activation is never spent; use it instead of `reset` before a call |
 | `./kit mcp [--write]` | LyftData MCP server on stdio for a local agent; `read_only` unless `--write` |
 | `./kit mcp --probe` / `./kit mcp print-config [--write] [--client claude\|codex\|t3\|json]` | Check both MCP tiers answer (tool counts, seconds); print ready-to-paste client configuration |
 | `./kit run agent-harness [--verify]` | No licence needed. Stage the drifted fixture and the starter Job and show the gap; `--verify` reads the mock SIEM back |
@@ -413,8 +414,9 @@ prints: *needs a Community+ licence file at `secrets/community-plus-licence`*
   `./kit up` for a clean second run.
 - **`cd1-lite` is blocked** (seven-source security Catalog bundle), and `cd3-lite` is
   not built yet.
-- `quickstart-local` stops its deployment after three timer events so the
-  counts are final; the deployment stays visible in the UI.
+- `quickstart-local` stops (resets) its deployment after three timer events so
+  the counts are final. 3.0.2 then no longer lists it under Deployments; the
+  receipt keeps its id and counts.
 - **Moving a deployment to another group** uses a Proposal:
   `POST /api/deployments/{id}/proposals` with `{"target_group_id": …}`, then
   `POST /api/deployments/proposals/{proposal}/approve` and `…/apply`, or re-plan it

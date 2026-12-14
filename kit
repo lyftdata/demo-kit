@@ -100,6 +100,9 @@ usage: ./kit <command>
                            local object store); prints the DuckDB SQL equivalent
   gate                     entitlement gate: create + apply every public manifest
   status                   containers, licence edition and receipts
+  clean --yes              presenter reset, licence kept: remove every deployment and
+                           overlay credential, empty the input drops, wipe the mock
+                           SIEM, webhook, record store and object store data
   restart                  restart the LyftData Server only (state kept); clears a
                            stalled metrics intake (./kit doctor says when)
   down                     stop everything; keeps state, archives and receipts
@@ -442,6 +445,28 @@ cmd_doctor() {
 }
 
 # LyftData Operator from secrets/operator.env (gitignored). Failure never stops ./kit up.
+# Presenter reset. The licence and the Server's state volume are never touched: no licence call is made,
+# so a single-use evaluation activation can't be spent by accident.
+CLEAN_SERVICES=(mock-siem mock-webhook record-store object-store)
+cmd_clean() {
+  [ "${1:-}" = --yes ] || die "clean removes every deployment and the demo data (the licence is kept). Re-run: ./kit clean --yes"
+  running
+  login
+  tools clean || die "Clean stopped before the data wipe: ./kit doctor"
+  dc stop "${CLEAN_SERVICES[@]}" >/dev/null 2>&1
+  dc rm -f "${CLEAN_SERVICES[@]}" >/dev/null 2>&1
+  local v
+  for v in mock-siem-data mock-webhook-data record-store-data object-store-data; do
+    docker volume rm "${project}_$v" >/dev/null 2>&1 || say "Could not remove ${project}_$v (still in use?)"
+  done
+  # The kit's Job file outputs in the Server's /tmp (/tmp/kit, the Quickstart's /tmp/lyftdata/first-proof).
+  dc run --rm -T -v "${project}_file-store:/fs" --entrypoint python kit-tools -I -c \
+    'import shutil; [shutil.rmtree("/fs/" + d, True) for d in ("kit", "lyftdata/first-proof")]'
+  dc up -d "${CLEAN_SERVICES[@]}" >/dev/null
+  say "Demo state reset; licence untouched. Each ./kit run … rebuilds what it needs."
+  cmd_doctor
+}
+
 operator_setup() {
   [ -f secrets/operator.env ] || return 0
   chmod 600 secrets/operator.env
@@ -451,6 +476,7 @@ operator_setup() {
 case "${1:-}" in
   up) cmd_up ;;
   doctor) cmd_doctor ;;
+  clean) shift; cmd_clean "$@" ;;
   operator) shift; running; login; tools operator "$@" ;;
   restart)
     running

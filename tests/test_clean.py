@@ -53,5 +53,24 @@ class CleanTest(unittest.TestCase):
         self.assertFalse([c for c in api.calls if "licen" in c[1]])   # no licence call of any kind
 
 
+class NoDeploymentManagerApi(FakeApi):
+    def get(self, route):
+        if route == "/api/deployments":
+            raise clean.ApiError("GET", route, 403, "{}")
+        if route.startswith("/api/credential-manager"):
+            return {"unexpected": "shape"}
+        return super().get(route)
+
+
+class CleanAnonymousTest(unittest.TestCase):
+    def test_anonymous_community_still_empties_the_drops(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "agent-harness").mkdir()
+            (root / "agent-harness" / "r.jsonl").write_text("{}\n")
+            removed = clean.clean(NoDeploymentManagerApi(), root)
+        self.assertEqual((removed["deployments"], removed["credentials"], removed["input_files"]), ([], [], 1))
+
+
 if __name__ == "__main__":
     unittest.main()

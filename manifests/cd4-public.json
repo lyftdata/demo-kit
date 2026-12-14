@@ -7,7 +7,7 @@
   "status_label": "ready: proven under Community+",
   "required_edition": "community-plus",
   "community_clean": false,
-  "edition_note": "Community+: a Workflow, JavaScript Catalog steps, a Lua let in the protected guard, and the s3 archive output.",
+  "edition_note": "Community+: a Workflow, JavaScript Catalog steps and archive prune, and the s3 archive output.",
   "workflow": {"ref": "kit-cd4-public@1", "owner": "kit"},
   "sources": [{"id": "panos-file-feed", "connector": "files", "path": "/kit/input/cd4-public/*.jsonl"}],
   "destinations": [

@@ -49,7 +49,7 @@ usage: ./kit <command>
   doctor                   start card: URLs, licence, Workers, deployments,
                            Operator, metrics freshness and an MCP probe
                            (also printed at the end of ./kit up)
-  operator <setup|status|off>
+  operator <setup|rotate|status|off>
                            LyftData Operator with the key in secrets/operator.env
                            (0600; never .env); ./kit up runs setup when it exists
   mcp [--write]            LyftData MCP server on stdio for a local agent;
@@ -257,7 +257,7 @@ cmd_activate() {
 
 cmd_mcp() {
   case "${1:-}" in
-    --probe) exec python3 -I "$root/scripts/kit_mcp.py" probe ;;
+    --probe) running; exec python3 -I "$root/scripts/kit_mcp.py" probe ;;
     print-config) shift; exec python3 -I "$root/scripts/kit_mcp.py" print-config --project "$project" "$@" ;;
   esac
   local tier=read_only
@@ -266,7 +266,7 @@ cmd_mcp() {
     --write) tier=write ;;
     --max-tool-tier)
       case "${2:-}" in read_only|write) tier=$2 ;; *) die "./kit mcp allows read_only or write." ;; esac ;;
-    *) die "usage: ./kit mcp [--write]" ;;
+    *) die "usage: ./kit mcp [--write] | --probe | print-config [--write] [--client claude|codex|t3|json]" ;;
   esac
   [ -n "$(dc ps -q lyftdata 2>/dev/null)" ] || die "LyftData is not running. Run ./kit up first."
   login
@@ -444,7 +444,6 @@ cmd_doctor() {
   python3 -I "$root/scripts/kit_mcp.py" probe || say "MCP probe failed: see above"
 }
 
-# LyftData Operator from secrets/operator.env (gitignored). Failure never stops ./kit up.
 # Presenter reset. The licence and the Server's state volume are never touched: no licence call is made,
 # so a single-use evaluation activation can't be spent by accident.
 CLEAN_SERVICES=(mock-siem mock-webhook record-store object-store)
@@ -453,11 +452,12 @@ cmd_clean() {
   running
   login
   tools clean || die "Clean stopped before the data wipe: ./kit doctor"
-  dc stop "${CLEAN_SERVICES[@]}" >/dev/null 2>&1
-  dc rm -f "${CLEAN_SERVICES[@]}" >/dev/null 2>&1
+  dc stop "${CLEAN_SERVICES[@]}" >/dev/null || die "Could not stop the mock services."
+  dc rm -f "${CLEAN_SERVICES[@]}" >/dev/null || die "Could not remove the mock service containers."
   local v
   for v in mock-siem-data mock-webhook-data record-store-data object-store-data; do
-    docker volume rm "${project}_$v" >/dev/null 2>&1 || say "Could not remove ${project}_$v (still in use?)"
+    docker volume inspect "${project}_$v" >/dev/null 2>&1 || continue
+    docker volume rm "${project}_$v" >/dev/null || say "Could not remove ${project}_$v (still in use?)"
   done
   # The kit's Job file outputs in the Server's /tmp (/tmp/kit, the Quickstart's /tmp/lyftdata/first-proof).
   dc run --rm -T -v "${project}_file-store:/fs" --entrypoint python kit-tools -I -c \
@@ -467,6 +467,7 @@ cmd_clean() {
   cmd_doctor
 }
 
+# LyftData Operator from secrets/operator.env (gitignored). Failure never stops ./kit up.
 operator_setup() {
   [ -f secrets/operator.env ] || return 0
   chmod 600 secrets/operator.env
@@ -477,7 +478,10 @@ case "${1:-}" in
   up) cmd_up ;;
   doctor) cmd_doctor ;;
   clean) shift; cmd_clean "$@" ;;
-  operator) shift; running; login; tools operator "$@" ;;
+  operator)
+    shift; running
+    [ -f secrets/operator.env ] && chmod 600 secrets/operator.env
+    login; tools operator "$@" ;;
   restart)
     running
     say "Restarting the LyftData Server (state kept)…"

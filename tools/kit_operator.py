@@ -11,7 +11,8 @@ The key lives in secrets/operator.env (0600; secrets/ is gitignored), never in .
 selectable, saves the Operator configuration at the expected revision and verifies the provider connection until
 it is ready. It is idempotent. `./kit up` runs it when secrets/operator.env exists. The in-product first-use consent
 is not given here: the first person to ask Operator a question confirms it in the UI.
-`status` prints the phase and model. `off` switches the runtime off and keeps the account.
+`rotate` does the same even when Operator is already ready (after you change the key). `status` prints the phase
+and model. `off` switches the runtime off and keeps the account. Provider errors report the HTTP status only.
 """
 import copy
 import json
@@ -67,23 +68,36 @@ def state(api):
             "reasoning": prof.get("reasoning_effort"), "profile": bound, "revision": conf.get("revision")}
 
 
+def _quiet(step, fn):
+    """Run one provider call; on failure report the step and HTTP status only, never the response body."""
+    try:
+        return fn()
+    except ApiError as exc:
+        raise SystemExit(f"[kit] Operator {step} failed (HTTP {exc.status}); configuration unchanged") from None
+
+
 def configure(api, provider, key, model, reasoning):
-    response = api.get("/api/embedded-ai/configuration")
-    entries = [e for e in response["provider_catalog"] if e["provider_id"] == provider]
+    catalog = api.get("/api/embedded-ai/configuration")["provider_catalog"]
+    entries = [e for e in catalog if e["provider_id"] == provider]
     if not entries:
         raise SystemExit(f"[kit] this Server's Operator catalog has no {provider} profile")
     entry = entries[0]
     query = urllib.parse.urlencode({"tenant_id": "default", "profile_id": entry["profile_id"]})
     accounts = [a for a in api.get("/api/embedded-ai/provider-accounts?" + query)["accounts"]
                 if a.get("label") == LABEL]
-    account = accounts[0] if accounts else api.post("/api/embedded-ai/provider-accounts/setup", {
+    # With an existing account, setup re-activates that credential with the key in the file, so a fixed or
+    # rotated key takes effect instead of the first one staying stored.
+    account = _quiet("provider account setup", lambda: api.post("/api/embedded-ai/provider-accounts/setup", {
         "schema_version": 1, "tenant_id": "default", "profile_id": entry["profile_id"], "label": LABEL,
-        "method": "api_key", "credential_id": None, "api_key": key})["account"]
+        "method": "api_key", "credential_id": accounts[0]["credential_id"] if accounts else None,
+        "api_key": key})["account"])
     credential = account["credential_id"]
-    models = api.post("/api/embedded-ai/provider-models/probe", {
-        "schema_version": 1, "tenant_id": "default", "provider_id": provider, "credential_id": credential})
+    models = _quiet("model probe", lambda: api.post("/api/embedded-ai/provider-models/probe", {
+        "schema_version": 1, "tenant_id": "default", "provider_id": provider, "credential_id": credential}))
     if not any(m["model_id"] == model and m.get("selectable") for m in models.get("models", [])):
         raise SystemExit(f"[kit] model {model} is not selectable with this key; configuration unchanged")
+    # Read the configuration again right before saving: the account setup and the probe can move the revision.
+    response = api.get("/api/embedded-ai/configuration")
     draft = copy.deepcopy(response["configuration"])
     draft.pop("provider_registry", None)
     for profile in draft["provider_profiles"].values():
@@ -100,8 +114,8 @@ def configure(api, provider, key, model, reasoning):
                           ("credential_audiences", [entry["credential_audience"]])]:
         host[field] = sorted(set(host.get(field) or []) | set(values))
     draft["runtime_enabled"] = True
-    api.call("PUT", "/api/embedded-ai/configuration",
-             {"schema_version": 1, "expected_revision": response["revision"], "configuration": draft})
+    _quiet("configuration save", lambda: api.call("PUT", "/api/embedded-ai/configuration", {
+        "schema_version": 1, "expected_revision": response["revision"], "configuration": draft}))
     return credential
 
 
@@ -132,8 +146,10 @@ def cmd_setup(args):
     provider, key, model, reasoning = choose(env)
     api = Api()
     now = state(api)
-    if now["ready"] and now["profile"] == PROFILE and now["model"] == model and now["reasoning"] == reasoning:
-        print(f"[kit] Operator already ready: {provider} {model}, reasoning {reasoning}")
+    if (not getattr(args, "rotate", False) and now["ready"] and now["profile"] == PROFILE
+            and now["provider"] == provider and now["model"] == model and now["reasoning"] == reasoning):
+        print(f"[kit] Operator already ready: {provider} {model}, reasoning {reasoning} "
+              "(changed the key? ./kit operator rotate)")
         return
     configure(api, provider, key, model, reasoning)
     result = verify(api)
@@ -162,7 +178,13 @@ def cmd_off(args):
     print("[kit] Operator runtime switched off (provider account kept)")
 
 
+def cmd_rotate(args):
+    args.rotate = True
+    cmd_setup(args)
+
+
 def add_operator_commands(sub):
-    p = sub.add_parser("operator", help="setup | status | off")
-    p.add_argument("action", choices=["setup", "status", "off"])
-    p.set_defaults(fn=lambda a: {"setup": cmd_setup, "status": cmd_status, "off": cmd_off}[a.action](a))
+    p = sub.add_parser("operator", help="setup | rotate | status | off")
+    p.add_argument("action", choices=["setup", "rotate", "status", "off"])
+    p.set_defaults(fn=lambda a: {"setup": cmd_setup, "rotate": cmd_rotate, "status": cmd_status,
+                                 "off": cmd_off}[a.action](a))

@@ -15,17 +15,23 @@ import deploy
 from kitapi import Api, ApiError
 
 INPUT = pathlib.Path("/kit/input")
-# Credentials created by the optional overlays in the private demo repo (Sentinel ingestion and its stand-in).
+# Credentials created by optional overlays (for example Sentinel ingestion and its local stand-in).
 OVERLAY_CREDENTIALS = ("sentinel-logs-ingestion", "sentinel-standin-ingestion")
 
 
 def _listed(doc, key):
-    return doc.get(key, doc) if isinstance(doc, dict) else (doc or [])
+    if isinstance(doc, dict):
+        return doc.get(key) or []
+    return doc if isinstance(doc, list) else []
 
 
 def clean(api, input_root=INPUT):
     removed = {"deployments": [], "credentials": [], "input_files": 0}
-    for d in sorted((api.get("/api/deployments") or {}).get("deployments", []), key=lambda d: d["id"]):
+    try:
+        deps = (api.get("/api/deployments") or {}).get("deployments", [])
+    except ApiError:
+        deps = []   # no Deployment Manager in this edition (anonymous Community)
+    for d in sorted(deps, key=lambda d: d["id"]):
         deploy.remove(api, d["id"])
         removed["deployments"].append(f"#{d['id']} {d['name']}")
     try:

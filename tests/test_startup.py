@@ -39,13 +39,16 @@ def ai_config(revision=0, bound=None, ready=False):
 
 class FakeApi:
     def __init__(self, ready_after_verify=True, selectable=("gpt-6.1-sol",), stall_age_s=None, licence=None,
-                 pressure_age_s=None):
+                 pressure_age_s=None, accounts=(), setup_error=None, raw_logs=None):
         self.conf = ai_config()
         self.ready = False
         self.ready_after_verify = ready_after_verify
         self.selectable = selectable
         self.stall_age_s = stall_age_s
         self.pressure_age_s = pressure_age_s
+        self.accounts = list(accounts)
+        self.setup_error = setup_error
+        self.raw_logs = raw_logs
         self.licence = licence or {"license_valid": True, "product_edition": {"edition": "community_plus"},
                                    "edition_name": "Community+", "features_disabled": ["audit-logs", "data-awareness"]}
         self.calls = []
@@ -58,7 +61,7 @@ class FakeApi:
             return {"observed": {"phase": "ready" if self.ready else "disabled", "transition_generation": "2",
                                  "readiness": {"ready": self.ready, "reason_codes": [] if self.ready else ["disabled"]}}}
         if route.startswith("/api/embedded-ai/provider-accounts"):
-            return {"accounts": []}
+            return {"accounts": self.accounts}
         if route == "/api/license/show":
             return self.licence
         if route == "/api/workers/list":
@@ -80,6 +83,8 @@ class FakeApi:
         if route.endswith("/status"):
             return {"totals": {"ready_assignments": 14, "drifted_assignments": 0}}
         if route.startswith("/api/workers/logs"):
+            if self.raw_logs is not None:
+                return self.raw_logs
             rows = []
             if self.pressure_age_s is not None:
                 ts = datetime.fromtimestamp(time.time() - self.pressure_age_s, timezone.utc).isoformat()
@@ -95,7 +100,10 @@ class FakeApi:
     def post(self, route, body=None):
         self.calls.append(("POST", route))
         if route.endswith("/provider-accounts/setup"):
+            if self.setup_error:
+                raise ApiError("POST", route, self.setup_error, '{"error":"provider said: key sk-leak-in-body"}')
             self.key_seen = body["api_key"]
+            self.credential_sent = body["credential_id"]
             return {"account": {"credential_id": "c1"}}
         if route.endswith("/provider-models/probe"):
             return {"models": [{"model_id": m, "selectable": True} for m in self.selectable]}
@@ -152,6 +160,21 @@ class OperatorBootstrapTest(unittest.TestCase):
             kit_operator.cmd_setup(None)
         self.assertFalse([c for c in api.calls if c[0] == "PUT"])
 
+    def test_a_fixed_key_reactivates_the_existing_account(self):
+        self.env.write_text("OPENAI_API_KEY=sk-new-not-real\n")
+        api = FakeApi(accounts=[{"label": kit_operator.LABEL, "credential_id": "c-existing"}])
+        with mock.patch.object(kit_operator, "Api", lambda: api):
+            kit_operator.cmd_setup(None)
+        self.assertEqual((api.credential_sent, api.key_seen), ("c-existing", "sk-new-not-real"))
+
+    def test_provider_errors_report_the_status_only(self):
+        self.env.write_text("OPENAI_API_KEY=sk-test-not-real\n")
+        api = FakeApi(setup_error=401)
+        with mock.patch.object(kit_operator, "Api", lambda: api), self.assertRaises(SystemExit) as ctx:
+            kit_operator.cmd_setup(None)
+        self.assertIn("HTTP 401", str(ctx.exception))
+        self.assertNotIn("sk-", str(ctx.exception))
+
     def test_missing_env_file_explains_itself(self):
         with self.assertRaises(SystemExit) as ctx:
             kit_operator.cmd_setup(None)
@@ -184,6 +207,15 @@ class DoctorTest(unittest.TestCase):
         self.assertIn("./kit restart", self.card(FakeApi(stall_age_s=120)))
         self.assertNotIn("STALLED", self.card(FakeApi(stall_age_s=3600)))
 
+    def test_malformed_log_rows_never_raise_or_false_alarm(self):
+        rows = [{"msg": None, "identity": {"timestamp": None}},
+                {"msg": "capacity_retry_giveup", "identity": {"timestamp": "not-a-time"}},
+                {"msg": "observability transport evidence at or above 80%: charged_rows=0/0",
+                 "identity": {"timestamp": datetime.now(timezone.utc).isoformat()}}]
+        text = self.card(FakeApi(raw_logs=rows))
+        self.assertNotIn("STALLED", text)                       # an unreadable timestamp counts as old
+        self.assertIn("UNDER PRESSURE: per-job counters lag", text)   # 0/0 budget: no share, no crash
+
     def test_evidence_budget_pressure_is_flagged_before_the_give_up(self):
         text = self.card(FakeApi(pressure_age_s=60))
         self.assertIn("UNDER PRESSURE (82% of the evidence budget)", text)
@@ -214,6 +246,10 @@ class McpConfigTest(unittest.TestCase):
         generic = json.loads(out.split("# T3 Code and other MCP clients (command, args, env)\n", 1)[1])
         self.assertEqual(generic["mcpServers"]["lyftdata-kit"],
                          {"command": kit, "args": ["mcp", "--write"], "env": {"COMPOSE_PROJECT_NAME": "lyftdata-demo-kit-c"}})
+
+    def test_json_client_prints_valid_json_only(self):
+        self.assertIn("mcpServers", json.loads(kit_mcp.render("p", False, "json", "lyftdata-kit")))
+        self.assertIn("startup_timeout_sec = 30", kit_mcp.render("p", False, "codex", "lyftdata-kit"))
 
     def test_read_only_is_the_default(self):
         out = kit_mcp.render("p", False, "codex", "lyftdata-kit")

@@ -71,7 +71,7 @@ to `./kit activate`. Nothing licence-related is stored in this repository.
 - whether metrics are fresh
 - an MCP probe of both tiers
 
-It is read-only, and takes a few seconds. If it reports **metrics STALLED**, run `./kit restart`: it restarts the
+It is read-only, and takes a few seconds. If it reports metrics **UNDER PRESSURE** or **STALLED**, run `./kit restart`: it restarts the
 LyftData Server only and keeps all state. A long-running 3.0.2 Server can give up on metrics intake, after which
 per-job counters stop moving.
 
@@ -83,7 +83,8 @@ per-job counters stop moving.
 
 The key goes only to the Server's Credential Manager. Setup checks that the model is selectable, saves the
 configuration and verifies it until it is ready. The first question you ask Operator in the UI asks for a one-time
-consent: confirm it yourself. `./kit operator status` and `./kit operator off` do what they say.
+consent: confirm it yourself. After changing the key, run `./kit operator rotate`. `./kit operator status` and
+`./kit operator off` do what they say.
 
 ## Agent harness: an agent repairs a drifted Job (no licence)
 
@@ -330,7 +331,7 @@ curl -s http://127.0.0.1:3512/health                 # {"ok": true}
 | `./kit up` | Preflight, start LyftData, mock SIEM, mock webhook, object store and the demo record store, wait for liveness, sign in the CLI; import the Catalog bundle only when a signed licence is active |
 | `./kit status` | Containers, edition (and what it runs), Catalog bundle and receipts |
 | `./kit doctor` | The start card: URLs, licence, Workers, deployments, Operator, metrics freshness, MCP probe (read-only; also printed by `./kit up`) |
-| `./kit operator <setup\|status\|off>` | LyftData Operator with the key in `secrets/operator.env`; the first-use consent stays a click in the UI |
+| `./kit operator <setup\|rotate\|status\|off>` | LyftData Operator with the key in `secrets/operator.env`; the first-use consent stays a click in the UI |
 | `./kit restart` | Restart the LyftData Server only, keeping state; clears a stalled metrics intake |
 | `./kit clean --yes` | Presenter reset, **licence kept**: remove every deployment (overlays included) and overlay credential, empty the input drops, wipe the mock SIEM, webhook, record store and object store data and the kit's file outputs, then print the start card. It makes no licence call, so a single-use evaluation activation is never spent; use it instead of `reset` before a call |
 | `./kit mcp [--write]` | LyftData MCP server on stdio for a local agent; `read_only` unless `--write` |
@@ -358,7 +359,7 @@ curl -s http://127.0.0.1:3512/health                 # {"ok": true}
 |---|---|---|---|
 | `agent-harness` | Ready | File drop → standalone Job (declarative) → mock SIEM; repaired by an MCP agent | Community (no licence) |
 | `quickstart-local` | Ready (proven under Community+) | Catalog `quickstart-file-store-roundtrip@6`: timer sample telemetry → cost-control decision → archive or retain JSONL file | Community+ (Workflow and Catalog) |
-| `cd4-public` | Ready (proven under Community+) | Synthetic PAN-OS file feed → OCSF normalise → topology → clone to Parquet archive and silence monitor → reduction classify → protected guard → retained to mock SIEM, filtered to an accounting file; silence alerts to mock webhook | Community+ (Workflow, JavaScript, Lua `let`, `s3` output) |
+| `cd4-public` | Ready (proven under Community+) | Synthetic PAN-OS file feed → OCSF normalise → topology → clone to Parquet archive and silence monitor → reduction classify → protected guard → retained to mock SIEM, filtered to an accounting file; silence alerts to mock webhook | Community+ (Workflow, JavaScript in the Catalog parts and the archive prune, `s3` output) |
 | `cd4-archive-query` | Ready (proven under Community+) | Reads a `cd4-public` run's Parquet archive back in place (`./kit query`): partitions, exact ids, classes, the original record, and the silence alert | Community+ (same Workflow as `cd4-public`) |
 | `confirmed-http` | Ready (proven under Community+) | HTTP Server (`wait-for-workflow`, 8 s deadline) → gate (auth, validate, route) → accept: store the order in the record store (fsync, then 201 with a receipt) → `response-complete` 202, or 503 with `Retry-After: 5`; reply: 401 / 400 / 204. The record store (`services/record-store`, host port 3393) is a demo system-of-record, not a LyftData component. Known 3.0.2 gap: the 503 at the listener deadline carries no `Retry-After` | Community+ (Workflow, JavaScript, HTTP Server, `call`, `response-complete`) |
 | `day2-gitops-quarantine` | Ready (quarantine under Community+; GitOps under an Enterprise evaluation) | `gitops/` Workflow spec (validated, planned and applied by the `lyftdata git-ops` CLI) → file drop → native-DSL contract gate → valid records to `/tmp/kit/day2/accepted.jsonl`, drifted ones (with `quarantine_reason`) to `/tmp/kit/day2/quarantine.jsonl`. The 3.0.2 CLI refuses GitOps on Community+ (edition-check bug, fixed in 3.0.3) | Community+ (Workflow, native DSL, plain GitOps); promotion: Standard or Enterprise |

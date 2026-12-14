@@ -9,7 +9,7 @@ on the host (./kit mcp --probe).
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime
 
 import kit_operator
 from kitapi import Api, ApiError
@@ -41,7 +41,7 @@ def section(fn, api):
     except ApiError as exc:
         where = str(exc.args[0]).split(": HTTP")[0] if exc.args else "the API"
         return [f"unavailable here (HTTP {exc.status} on {where})"]
-    except Exception as exc:  # noqa: BLE001 - the card never fails as a whole
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - the card never fails as a whole (login can SystemExit)
         return [f"unavailable: {type(exc).__name__}"]
 
 
@@ -102,11 +102,12 @@ def operator(api):
 
 
 def _age(row, now):
-    ts = (row.get("identity") or {}).get("timestamp", "")
+    """Seconds since the log row; an unreadable timestamp counts as old, so it can never raise a false alarm."""
+    ts = (row.get("identity") or {}).get("timestamp") or ""
     try:
         return now - datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
     except ValueError:
-        return 0
+        return STALL_WINDOW_S + 1
 
 
 def metrics(api):
@@ -114,14 +115,15 @@ def metrics(api):
     now = time.time()
     recent = [r for r in rows if _age(r, now) <= STALL_WINDOW_S]
     for r in recent:
-        if any(m in r.get("msg", "") for m in STALL_MARKERS):
+        if any(m in (r.get("msg") or "") for m in STALL_MARKERS):
             return [f"STALLED: metrics intake gave up {int(_age(r, now) // 60)} min ago; counters and run readbacks "
                     "will wait. Fix: ./kit restart (the Server only; state kept)"]
     for r in recent:
-        msg = r.get("msg", "")
+        msg = r.get("msg") or ""
         if PRESSURE_MARKER in msg:
             used = PRESSURE_RE.search(msg)
-            share = f" ({int(used.group(1)) * 100 // int(used.group(2))}% of the evidence budget)" if used else ""
+            share = (f" ({int(used.group(1)) * 100 // int(used.group(2))}% of the evidence budget)"
+                     if used and int(used.group(2)) > 0 else "")
             return [f"UNDER PRESSURE{share}: per-job counters lag, so run readbacks can wait minutes. Before a demo: "
                     "./kit restart (the Server only; state kept)"]
     return ["fresh (no metrics-intake pressure or give-ups in the last 15 min)"]

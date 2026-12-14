@@ -266,8 +266,10 @@ activate_run() {
 }
 
 cmd_activate() {
-  case "${1:-}" in
-    ""|--file) ;;
+  # Check the arguments before anything talks to Docker or the Server.
+  case "$#:${1:-}" in
+    0:) ;;
+    2:--file) [ -r "$2" ] || die "Licence file is not readable: $2" ;;
     *) die "usage: ./kit activate [--file PATH]  (without --file, paste the licence or token on stdin)" ;;
   esac
   say "Note: a Portal activation token or an evaluation licence can be single-use. After activating, reset the"

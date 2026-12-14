@@ -22,7 +22,6 @@ import json
 import os
 import re
 import signal
-import sys
 import threading
 import time
 from datetime import datetime, timezone
@@ -163,8 +162,14 @@ def main():
     args = parser.parse_args()
     store = Store(args.data_dir, args.stall_seconds, args.hang_seconds)
     print(f"record-store ({LABEL}) listening on {args.host}:{args.port}, data in {args.data_dir}", flush=True)
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # quick `docker compose down`
-    ThreadingHTTPServer((args.host, args.port), handler_for(store)).serve_forever()
+    # Stop on SIGTERM so `docker compose down` is quick. shutdown() must run off the serving thread; taking the
+    # store lock afterwards lets an in-flight fsync write or journal append finish. A stalled request (mode 503 or
+    # hang) sleeps outside the lock, so it doesn't hold up the stop.
+    server = ThreadingHTTPServer((args.host, args.port), handler_for(store))
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
+    server.serve_forever()
+    with store.lock:
+        pass
 
 
 if __name__ == "__main__":

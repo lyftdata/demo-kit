@@ -14,7 +14,6 @@ import argparse
 import json
 import pathlib
 import signal
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -88,6 +87,10 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-# Exit on SIGTERM so `docker compose down` doesn't wait out the stop timeout.
-signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-ThreadingHTTPServer(("0.0.0.0", args.port), Handler).serve_forever()
+# Stop on SIGTERM so `docker compose down` doesn't wait out the stop timeout. shutdown() must run off the
+# serving thread; taking the lock afterwards lets an in-flight append finish before the process exits.
+server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
+signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
+server.serve_forever()
+with lock:
+    pass

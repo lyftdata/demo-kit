@@ -258,6 +258,10 @@ activate_run() {
 }
 
 cmd_activate() {
+  case "${1:-}" in
+    ""|--file) ;;
+    *) die "usage: ./kit activate [--file PATH]  (without --file, paste the licence or token on stdin)" ;;
+  esac
   say "Note: a Portal activation token or an evaluation licence can be single-use. After activating, reset the"
   say "demo with ./kit clean --yes (keeps the licence), not ./kit reset --yes (deletes it with the Server state)."
   ensure_local_files

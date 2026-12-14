@@ -134,6 +134,8 @@ def main():
     from day2 import add_day2_commands  # noqa: E402
     from audit import add_audit_command  # noqa: E402
     from edge_alerts import add_edge_alerts_commands  # noqa: E402
+    from doctor import add_doctor_command  # noqa: E402
+    from kit_operator import add_operator_commands  # noqa: E402
 
     parser = argparse.ArgumentParser(prog="kit-tools")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -159,6 +161,8 @@ def main():
     add_day2_commands(sub)
     add_audit_command(sub)
     add_edge_alerts_commands(sub)
+    add_doctor_command(sub)
+    add_operator_commands(sub)
     args = parser.parse_args()
     args.fn(args)
 

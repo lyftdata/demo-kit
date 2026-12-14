@@ -46,8 +46,17 @@ usage: ./kit <command>
   activate [--file PATH]   activate a signed licence or Portal activation token
                            (stdin by default; nothing is copied or printed), then
                            import the Catalog bundle
+  doctor                   start card: URLs, licence, Workers, deployments,
+                           Operator, metrics freshness and an MCP probe
+                           (also printed at the end of ./kit up)
+  operator <setup|status|off>
+                           LyftData Operator with the key in secrets/operator.env
+                           (0600; never .env); ./kit up runs setup when it exists
   mcp [--write]            LyftData MCP server on stdio for a local agent;
                            read_only unless --write (--max-tool-tier write)
+  mcp --probe              start both tiers, list their tools, report time taken
+  mcp print-config [--write] [--client claude|codex|t3|json]
+                           ready-to-paste MCP client configuration for this kit
   run agent-harness [--verify]
                            anonymous Community: stage the drifted fixture and the
                            starter Job; --verify reads the mock SIEM back
@@ -91,6 +100,8 @@ usage: ./kit <command>
                            local object store); prints the DuckDB SQL equivalent
   gate                     entitlement gate: create + apply every public manifest
   status                   containers, licence edition and receipts
+  restart                  restart the LyftData Server only (state kept); clears a
+                           stalled metrics intake (./kit doctor says when)
   down                     stop everything; keeps state, archives and receipts
   reset --yes              remove the base kit containers and the kit's own volumes;
                            never touches anything compose.local.yaml adds
@@ -208,13 +219,16 @@ cmd_up() {
   login
   if licensed; then
     catalog_import
+    operator_setup
     say "Ready: http://127.0.0.1:${LYFTDATA_PORT:-3300} (user admin, password in secrets/admin-password)"
+    cmd_doctor
   else
     say "Ready: http://127.0.0.1:${LYFTDATA_PORT:-3300} (user admin, password in secrets/admin-password)"
     say "Edition: Community (anonymous, no licence): standalone Jobs, Run & Trace, Secrets, the built-in"
     say "Worker and MCP. Try: ./kit run agent-harness, then connect an agent with ./kit mcp."
     say "Catalog import deferred: Workflows, the Deployment Manager, the Catalog and the Credentials"
     say "Manager need a signed licence. ./kit activate (free self-serve Community+) imports the bundle."
+    cmd_doctor
   fi
 }
 
@@ -239,6 +253,10 @@ cmd_activate() {
 }
 
 cmd_mcp() {
+  case "${1:-}" in
+    --probe) exec python3 -I "$root/scripts/kit_mcp.py" probe ;;
+    print-config) shift; exec python3 -I "$root/scripts/kit_mcp.py" print-config --project "$project" "$@" ;;
+  esac
   local tier=read_only
   case "${1:-}" in
     "") ;;
@@ -414,8 +432,32 @@ cmd_splunk_migrate() {
   exec python3 -I -B "$root/tools/splunk_migrate/cli.py" "$@"
 }
 
+running() { [ -n "$(dc ps -q lyftdata 2>/dev/null)" ] || die "LyftData is not running. Run ./kit up first."; }
+
+cmd_doctor() {
+  running
+  login
+  tools doctor || say "The start card could not be built: ./kit status"
+  python3 -I "$root/scripts/kit_mcp.py" probe || say "MCP probe failed: see above"
+}
+
+# LyftData Operator from secrets/operator.env (gitignored). Failure never stops ./kit up.
+operator_setup() {
+  [ -f secrets/operator.env ] || return 0
+  chmod 600 secrets/operator.env
+  tools operator setup || say "Operator setup did not finish: ./kit operator status"
+}
+
 case "${1:-}" in
   up) cmd_up ;;
+  doctor) cmd_doctor ;;
+  operator) shift; running; login; tools operator "$@" ;;
+  restart)
+    running
+    say "Restarting the LyftData Server (state kept)…"
+    dc restart lyftdata >/dev/null
+    dc run --rm -T kit-wait >/dev/null || die "LyftData did not become live."
+    say "Server back. Workers reconnect within a few seconds: ./kit doctor" ;;
   activate) shift; cmd_activate "$@" ;;
   run) shift; cmd_run "$@" ;;
   mcp) shift; cmd_mcp "$@" ;;

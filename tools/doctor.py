@@ -1,0 +1,126 @@
+"""./kit doctor: the start card. Read-only; every section degrades to a one-line reason instead of failing.
+
+URLs (from the .env host ports), licence and what it runs, Workers, deployments (kit-owned vs other), LyftData
+Operator, and metrics freshness. On a long-running 3.0.2 Server, metrics intake can give up
+(`capacity_retry_giveup`): per-job counters then stop moving and run readbacks wait for counters that never come.
+The card flags that and names the fix (./kit restart: the Server only, state kept). The MCP probe runs after this,
+on the host (./kit mcp --probe).
+"""
+import os
+import time
+from datetime import datetime, timezone
+
+import kit_operator
+from kitapi import Api, ApiError
+
+STALL_MARKERS = ("capacity_retry_giveup", "durable intake rejected")
+STALL_WINDOW_S = 900
+
+
+def port(name, default):
+    return os.environ.get(name) or default
+
+
+def urls():
+    h = "http://127.0.0.1:"
+    return [("LyftData UI", f"{h}{port('LYFTDATA_PORT', '3300')}  (user admin, password in secrets/admin-password)"),
+            ("Mock SIEM readback", f"{h}{port('MOCK_SIEM_PORT', '3381')}/readback"),
+            ("Mock webhook readback", f"{h}{port('MOCK_WEBHOOK_PORT', '3382')}/readback"),
+            ("Object store (S3 API)", f"{h}{port('OBJECT_STORE_PORT', '3390')}"),
+            ("confirmed-http intake", f"POST {h}{port('CONFIRMED_HTTP_PORT', '3392')}/orders"),
+            ("Record store", f"{h}{port('RECORD_STORE_PORT', '3393')}/records")]
+
+
+def section(fn, api):
+    try:
+        return fn(api)
+    except ApiError as exc:
+        where = str(exc.args[0]).split(": HTTP")[0] if exc.args else "the API"
+        return [f"unavailable here (HTTP {exc.status} on {where})"]
+    except Exception as exc:  # noqa: BLE001 - the card never fails as a whole
+        return [f"unavailable: {type(exc).__name__}"]
+
+
+def licence(api):
+    info = api.get("/api/license/show") or {}
+    edition = ((info.get("product_edition") or {}).get("edition") or "community").lower()
+    signed = bool(info.get("license_valid")) and edition != "community"
+    name = info.get("edition_name") or edition
+    lines = [f"{name}{'' if signed else ' (anonymous, no signed licence)'}"]
+    off = info.get("features_disabled") or []
+    if off:
+        lines.append("not in this edition: " + ", ".join(sorted(off)))
+    return lines
+
+
+def workers(api):
+    names = {w["worker"]: w.get("name") for w in (api.get("/api/workers/list") or {}).get("workers", [])}
+    rows = api.get("/api/workers/status") or []
+    if not rows:
+        return ["none reported"]
+    return [f"{names.get(w['worker_id']) or w['worker_id']}: {w.get('status')}, {w.get('lifecycle_state', '-')}"
+            for w in rows]
+
+
+def deployments(api):
+    deps = (api.get("/api/deployments") or {}).get("deployments", [])
+    if not deps:
+        return ["none yet (./kit run quickstart-local, or any ./kit run …)"]
+    wf = {w.get("id"): f"{w.get('name')}@{w.get('version')}"
+          for w in (api.get("/api/deployments/workflows") or {}).get("items", [])}
+    out = []
+    for d in sorted(deps, key=lambda d: d["id"]):
+        totals = (api.get(f"/api/deployments/{d['id']}/status") or {}).get("totals") or {}
+        owner = "" if d["name"].startswith("kit-") else "  [not kit-owned: an overlay or your own]"
+        out.append(f"#{d['id']} {d['name']} ({wf.get(d.get('workflow_id'), '?')}): "
+                   f"{totals.get('ready_assignments', '?')} ready, {totals.get('drifted_assignments', '?')} drift{owner}")
+    return out
+
+
+def operator(api):
+    s = kit_operator.state(api)
+    has_env = kit_operator.ENV.exists()
+    if s["ready"]:
+        return [f"ready: {s['provider']} {s['model']}, reasoning {s['reasoning']} "
+                "(the first question asks for a one-time consent in the UI)"]
+    if s["model"]:
+        return [f"bound to {s['provider']} {s['model']} but not ready: phase {s['phase']}, {s['reasons']}"]
+    hint = ("secrets/operator.env found: ./kit operator setup" if has_env
+            else "off. To enable: put OPENAI_API_KEY=... in secrets/operator.env (chmod 600), then ./kit operator setup")
+    return [hint]
+
+
+def metrics(api):
+    rows = api.get("/api/workers/logs?num_records=400&reverse_order=true&log_level=WARN") or []
+    now = time.time()
+    for r in rows:
+        msg = r.get("msg", "")
+        if any(m in msg for m in STALL_MARKERS):
+            ts = (r.get("identity") or {}).get("timestamp", "")
+            try:
+                age = now - datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                age = 0
+            if age <= STALL_WINDOW_S:
+                return [f"STALLED: metrics intake gave up {int(age // 60)} min ago; counters and run readbacks will "
+                        "wait. Fix: ./kit restart (the Server only; state kept)"]
+    return ["fresh (no metrics-intake give-ups in the last 15 min)"]
+
+
+def card(api):
+    out = ["", "=== LyftData demo kit: start card ==="]
+    for label, value in urls():
+        out.append(f"  {label:<24}{value}")
+    for title, fn in (("Licence", licence), ("Workers", workers), ("Deployments", deployments),
+                      ("Operator", operator), ("Metrics", metrics)):
+        out.append(f"{title}:")
+        out += [f"  {line}" for line in section(fn, api)]
+    return "\n".join(out)
+
+
+def cmd_doctor(args):
+    print(card(Api()))
+
+
+def add_doctor_command(sub):
+    sub.add_parser("doctor").set_defaults(fn=cmd_doctor)

@@ -61,6 +61,30 @@ Without a licence, `./kit up` starts everything and **defers the Catalog
 import**, because the Catalog needs a signed licence; it says so and points
 to `./kit activate`. Nothing licence-related is stored in this repository.
 
+## Start card, Operator and MCP
+
+`./kit up` ends with a **start card**, which you can print again at any time with `./kit doctor`. It shows:
+- every local URL (from your `.env` ports)
+- the licence and what it leaves out
+- the Workers and the deployments; anything not kit-owned is marked
+- the state of LyftData Operator
+- whether metrics are fresh
+- an MCP probe of both tiers
+
+It is read-only, and takes a few seconds. If it reports **metrics STALLED**, run `./kit restart`: it restarts the
+LyftData Server only and keeps all state. A long-running 3.0.2 Server can give up on metrics intake, after which
+per-job counters stop moving.
+
+**LyftData Operator** (the embedded AI) stays off until you give it a provider key:
+1. Put `OPENAI_API_KEY=...` in `secrets/operator.env` (0600; `secrets/` is gitignored; never put the key in
+   `.env`). Optionally also set `OPERATOR_MODEL` (default `gpt-6.1-sol`) and `OPERATOR_REASONING` (default
+   `low`).
+2. Run `./kit operator setup`, or `./kit up`, which runs it when the file exists.
+
+The key goes only to the Server's Credential Manager. Setup checks that the model is selectable, saves the
+configuration and verifies it until it is ready. The first question you ask Operator in the UI asks for a one-time
+consent: confirm it yourself. `./kit operator status` and `./kit operator off` do what they say.
+
 ## Agent harness: an agent repairs a drifted Job (no licence)
 
 A five-minute loop for an MCP-connected agent on anonymous Community. It
@@ -89,7 +113,8 @@ not touched.
 `./kit mcp` runs `lyftdata run mcp --stdio` with the kit's own CLI sign-in.
 It is **`read_only` by default**. `./kit mcp --write` opts in to
 `--max-tool-tier write`, which the drafting loop needs for test runs and the
-deploy. The `destructive` tier is never offered.
+deploy. The `destructive` tier is never offered. `./kit mcp print-config [--write]` prints the snippets below
+with your checkout's path and Compose project filled in, and `./kit mcp --probe` checks that both tiers answer.
 
 Claude Code, `.mcp.json` in your project (use your checkout's absolute path):
 
@@ -304,7 +329,11 @@ curl -s http://127.0.0.1:3512/health                 # {"ok": true}
 |---|---|
 | `./kit up` | Preflight, start LyftData, mock SIEM, mock webhook, object store and the demo record store, wait for liveness, sign in the CLI; import the Catalog bundle only when a signed licence is active |
 | `./kit status` | Containers, edition (and what it runs), Catalog bundle and receipts |
+| `./kit doctor` | The start card: URLs, licence, Workers, deployments, Operator, metrics freshness, MCP probe (read-only; also printed by `./kit up`) |
+| `./kit operator <setup\|status\|off>` | LyftData Operator with the key in `secrets/operator.env`; the first-use consent stays a click in the UI |
+| `./kit restart` | Restart the LyftData Server only, keeping state; clears a stalled metrics intake |
 | `./kit mcp [--write]` | LyftData MCP server on stdio for a local agent; `read_only` unless `--write` |
+| `./kit mcp --probe` / `./kit mcp print-config [--write] [--client claude\|codex\|t3\|json]` | Check both MCP tiers answer (tool counts, seconds); print ready-to-paste client configuration |
 | `./kit run agent-harness [--verify]` | No licence needed. Stage the drifted fixture and the starter Job and show the gap; `--verify` reads the mock SIEM back |
 | `./kit activate [--file PATH]` | Activate a licence or Portal activation token, then import the Catalog bundle |
 | `./kit run quickstart-local` | Deploy the Catalog Quickstart, read its file-store output back, write a receipt |

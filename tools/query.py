@@ -29,8 +29,11 @@ PARTITION = re.compile(r"/dt=(\d{4}-\d{2}-\d{2})/hour=(\d{2})/")
 def latest_run(prefix="cd4-public-"):
     if not receipts.RUN.exists():
         return None
-    runs = sorted(p.name for p in receipts.RUN.iterdir()
-                  if p.is_dir() and p.name.startswith(prefix) and (p / "generator.json").exists())
+    # v2 run ids are UTC with a Z suffix; older ones were local +02:00 without it. Newer format first, so a v2 run
+    # always counts as later than any v1 run on a volume that holds both.
+    runs = sorted((p.name for p in receipts.RUN.iterdir()
+                   if p.is_dir() and p.name.startswith(prefix) and (p / "generator.json").exists()),
+                  key=lambda name: (name.endswith("Z"), name))
     return runs[-1] if runs else None
 
 

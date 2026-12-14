@@ -1,4 +1,5 @@
 """Minimal LyftData HTTP API client for the kit runner (stdlib only)."""
+import functools
 import json
 import os
 import pathlib
@@ -24,21 +25,20 @@ class ApiError(Exception):
             return {}
 
 
-def _kit_tz():
-    """The kit's time zone: TZ, which compose.yaml sets from KIT_TZ (UTC by default)."""
-    name = (os.environ.get("TZ") or "UTC").lstrip(":")
+@functools.cache
+def kit_tz():
+    """The kit's time zone: TZ, which compose.yaml sets from KIT_TZ (UTC by default). Resolved on first use, so
+    importing this module never fails; kit.py calls it at start-up so a bad KIT_TZ stops every command early."""
+    raw = os.environ.get("TZ") or "UTC"
     try:
-        return ZoneInfo(name)
+        return ZoneInfo(raw.removeprefix(":"))
     except (ZoneInfoNotFoundError, ValueError):
-        raise SystemExit(f"KIT_TZ={name!r} is not an IANA time zone name (for example UTC or Europe/London). "
+        raise SystemExit(f"KIT_TZ={raw!r} is not an IANA time zone name (for example UTC or Europe/London). "
                          "Fix it in .env.") from None
 
 
-KIT_TZ = _kit_tz()
-
-
 def local_now():
-    return datetime.now(KIT_TZ)
+    return datetime.now(kit_tz())
 
 
 def now_iso():

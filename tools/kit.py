@@ -8,7 +8,7 @@ import sys
 
 sys.path.insert(0, "/kit/repo/tools")
 
-from kitapi import Api, now_iso  # noqa: E402
+from kitapi import Api, kit_tz, now_iso  # noqa: E402
 
 REPO = pathlib.Path("/kit/repo")
 RUN = pathlib.Path("/kit/run")
@@ -111,7 +111,7 @@ def cmd_status(_args):
     bootstraps = sorted(RUN.glob("bootstrap-receipt*.json"))
     for bootstrap in bootstraps:
         doc = json.loads(bootstrap.read_text())
-        print(f"catalog bundle: {doc['bundle_id'][:48]}... imported {doc['at']} "
+        print(f"catalog bundle: {doc['bundle_id'][:48]}... imported {doc.get('at') or doc.get('at_sast', '?')} "
               f"({'PASS' if doc['passed'] else 'FAIL'})")
     if not bootstraps:
         print("catalog bundles: not imported" + ("" if signed else " (needs a signed licence)"))
@@ -125,6 +125,7 @@ def cmd_api(args):
 
 
 def main():
+    kit_tz()   # a bad KIT_TZ in .env stops here, before any command runs
     from runner import add_run_commands  # noqa: E402
     from gate import add_gate_command  # noqa: E402
     from agent_harness import add_harness_commands  # noqa: E402

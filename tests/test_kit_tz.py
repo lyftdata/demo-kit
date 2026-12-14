@@ -4,6 +4,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 TOOLS = pathlib.Path(__file__).resolve().parent.parent / "tools"
@@ -30,6 +31,22 @@ class KitTzTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("is not an IANA time zone name", result.stderr)
         self.assertFalse(re.search(r"Traceback", result.stderr))
+
+    def test_latest_run_prefers_a_utc_run_over_older_local_ids(self):
+        sys.path.insert(0, str(TOOLS))
+        import query
+        import receipts
+        with tempfile.TemporaryDirectory() as tmp:
+            old_run = receipts.RUN
+            receipts.RUN = pathlib.Path(tmp)
+            try:
+                # 17:00 +02:00 (v1, local) is 15:00 UTC: the 15:30 UTC run is the later one.
+                for name in ("cd4-public-20261214T170000", "cd4-public-20261214T153000Z"):
+                    (receipts.RUN / name).mkdir()
+                    (receipts.RUN / name / "generator.json").write_text("{}")
+                self.assertEqual(query.latest_run(), "cd4-public-20261214T153000Z")
+            finally:
+                receipts.RUN = old_run
 
 
 if __name__ == "__main__":

@@ -7,7 +7,8 @@ starting from sequence 0 (previous_hash all zeros) when the Server starts. It is
 SHA-256 chain: it restarts with the Server, it is not a signature or a WORM store, and in 3.x it is verified externally
 (this tool). It makes tampering and gaps visible. Audit forwarding needs Standard, Enterprise or an Enterprise evaluation.
 
-This reads the latest chain run back through the API (GET /api/workers/logs), writes it as NDJSON and checks the link
+This reads the latest chain run back through the API (GET /api/workers/logs with log_level=TRACE: 3.0.2 stores some
+audited reads, such as user-list reads, at TRACE, and the endpoint's default level hides them), writes it as NDJSON and checks the link
 invariant: records are contiguous from 0, and every record's previous_hash equals the prior record's hash, so
 links = records - 1 and 0 broken. It does not recompute hashes (the canonical hash input is not published).
 """
@@ -56,7 +57,7 @@ def cmd_audit(args):
     stamp = datetime.now(SAST).strftime("%Y%m%dT%H%M%S")
     run_id = f"audit-chain-{stamp}"
     command = command_doc_safe(api, run_id)
-    rows = api.get(f"/api/workers/logs?num_records={args.records}&reverse_order=true") or []
+    rows = api.get(f"/api/workers/logs?num_records={args.records}&reverse_order=true&log_level=TRACE") or []
     chain = current_run(rows)
     if not chain:
         print("[kit] No audit_chain records in the Server's log stream. Audit forwarding needs an edition with the "
@@ -83,7 +84,7 @@ def cmd_audit(args):
              f"{len(result['gaps'])} gaps (forwarded, per-session, unkeyed SHA-256 chain: restarts with the Server; "
              "not a signature or WORM store; verified externally in 3.x)"]
     ok = receipts.write(run_id, command, {"kind": "server-audit-chain", "records_read": args.records},
-                        {"source": "GET /api/workers/logs", "chain": "audit_chain"},
+                        {"source": "GET /api/workers/logs?log_level=TRACE", "chain": "audit_chain"},
                         {"file": f"run/{run_id}/chain.ndjson", **result}, checks, lines)
     raise SystemExit(0 if ok else 1)
 

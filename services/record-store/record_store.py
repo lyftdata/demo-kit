@@ -163,13 +163,12 @@ def main():
     store = Store(args.data_dir, args.stall_seconds, args.hang_seconds)
     print(f"record-store ({LABEL}) listening on {args.host}:{args.port}, data in {args.data_dir}", flush=True)
     # Stop on SIGTERM so `docker compose down` is quick. shutdown() must run off the serving thread; taking the
-    # store lock afterwards lets an in-flight fsync write or journal append finish. A stalled request (mode 503 or
+    # store lock afterwards (and keeping it) lets an in-flight fsync write or journal append finish. A stalled request (mode 503 or
     # hang) sleeps outside the lock, so it doesn't hold up the stop.
     server = ThreadingHTTPServer((args.host, args.port), handler_for(store))
-    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown, daemon=True).start())
     server.serve_forever()
-    with store.lock:
-        pass
+    store.lock.acquire()   # kept through exit: no request thread starts a write while the process exits
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@ import functools
 import json
 import os
 import pathlib
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -33,8 +34,10 @@ def kit_tz():
     try:
         return ZoneInfo(raw.removeprefix(":"))
     except (ZoneInfoNotFoundError, ValueError):
-        raise SystemExit(f"KIT_TZ={raw!r} is not an IANA time zone name (for example UTC or Europe/London). "
-                         "Fix it in .env.") from None
+        # Exit status 2, not 1: the kit script reads 1 from `licence --quiet` as "unlicensed".
+        print(f"KIT_TZ={raw!r} is not an IANA time zone name (for example UTC or Europe/London). Fix it in .env.",
+              file=sys.stderr)
+        raise SystemExit(2) from None
 
 
 def local_now():

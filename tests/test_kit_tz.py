@@ -28,7 +28,7 @@ class KitTzTest(unittest.TestCase):
 
     def test_unknown_zone_fails_with_a_clear_message(self):
         result = kitapi("Not/AZone", "kitapi.now_iso()")
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 2)   # not 1: the kit reads 1 as "unlicensed"
         self.assertIn("is not an IANA time zone name", result.stderr)
         self.assertFalse(re.search(r"Traceback", result.stderr))
 

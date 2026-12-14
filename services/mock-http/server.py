@@ -88,9 +88,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 # Stop on SIGTERM so `docker compose down` doesn't wait out the stop timeout. shutdown() must run off the
-# serving thread; taking the lock afterwards lets an in-flight append finish before the process exits.
+# serving thread. Taking the lock afterwards, and keeping it, lets an in-flight append finish and stops any other
+# request thread from starting one while the process exits.
 server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
-signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
+signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown, daemon=True).start())
 server.serve_forever()
-with lock:
-    pass
+lock.acquire()

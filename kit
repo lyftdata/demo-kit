@@ -81,7 +81,7 @@ usage: ./kit <command>
   gitops <validate|plan|apply> [--json]
                            the real lyftdata git-ops CLI on gitops/
   run edge-alerts [WORKER...]
-                           E2: group the edge Workers, place the alert-routing
+                           group the edge Workers, place the alert-routing
                            Workflow on them, fire its governed Trigger over MCP as
                            admin, read the SIEM and webhook back, check the viewer
                            gets 403 (needs ./kit edge up; Enterprise evaluation+)
@@ -195,7 +195,14 @@ login() {
     || die "CLI sign-in failed. Check: ./kit status"
 }
 
-licensed() { tools licence --quiet; }
+# 0 = signed licence, 1 = none. Any other status (a bad KIT_TZ, a tools failure) stops the command here instead of
+# reading as "unlicensed".
+licensed() {
+  local rc=0
+  tools licence --quiet || rc=$?
+  [ "$rc" -le 1 ] || exit "$rc"
+  return "$rc"
+}
 
 catalog_import() {
   local out name
@@ -269,7 +276,7 @@ cmd_activate() {
   # Check the arguments before anything talks to Docker or the Server.
   case "$#:${1:-}" in
     0:) ;;
-    2:--file) [ -r "$2" ] || die "Licence file is not readable: $2" ;;
+    2:--file) { [ -r "$2" ] && [ ! -d "$2" ]; } || die "Licence file is not readable: $2" ;;
     *) die "usage: ./kit activate [--file PATH]  (without --file, paste the licence or token on stdin)" ;;
   esac
   say "Note: a Portal activation token or an evaluation licence can be single-use. After activating, reset the"
@@ -277,8 +284,9 @@ cmd_activate() {
   ensure_local_files
   fix_read_perms   # the Catalog import after activation reads catalog/ as a non-root user
   login
+  # A bad KIT_TZ stops here, before a single-use token is spent.
+  licensed || true
   if [ "${1:-}" = --file ]; then
-    [ -r "${2:-}" ] || die "Licence file is not readable."
     activate_run "$2"
   elif [ "$licence_source" = dev-local ]; then
     local dev
@@ -363,7 +371,7 @@ cmd_run() {
       tools run-archive-query "$@"
       ;;
     edge-alerts)
-      # E2: a Workflow on the edge Worker group, fired through a governed Trigger over MCP (needs ./kit edge up).
+      # A Workflow on the edge Worker group, fired through a governed Trigger over MCP (needs ./kit edge up).
       umask 077; [ -f secrets/demo-viewer-password ] || rand > secrets/demo-viewer-password; umask 022
       tools edge-alerts-setup "$@" || die "edge-alerts setup failed."
       local run_id="edge-alert-$(date -u +%Y%m%dT%H%M%SZ)"  # UTC, like the other run ids

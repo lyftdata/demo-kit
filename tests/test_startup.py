@@ -38,12 +38,14 @@ def ai_config(revision=0, bound=None, ready=False):
 
 
 class FakeApi:
-    def __init__(self, ready_after_verify=True, selectable=("gpt-6.1-sol",), stall_age_s=None, licence=None):
+    def __init__(self, ready_after_verify=True, selectable=("gpt-6.1-sol",), stall_age_s=None, licence=None,
+                 pressure_age_s=None):
         self.conf = ai_config()
         self.ready = False
         self.ready_after_verify = ready_after_verify
         self.selectable = selectable
         self.stall_age_s = stall_age_s
+        self.pressure_age_s = pressure_age_s
         self.licence = licence or {"license_valid": True, "product_edition": {"edition": "community_plus"},
                                    "edition_name": "Community+", "features_disabled": ["audit-logs", "data-awareness"]}
         self.calls = []
@@ -78,11 +80,16 @@ class FakeApi:
         if route.endswith("/status"):
             return {"totals": {"ready_assignments": 14, "drifted_assignments": 0}}
         if route.startswith("/api/workers/logs"):
-            if self.stall_age_s is None:
-                return []
-            ts = datetime.fromtimestamp(time.time() - self.stall_age_s, timezone.utc).isoformat()
-            return [{"msg": "server canonical metrics durable intake rejected permanently: capacity_retry_giveup",
-                     "identity": {"timestamp": ts}}]
+            rows = []
+            if self.pressure_age_s is not None:
+                ts = datetime.fromtimestamp(time.time() - self.pressure_age_s, timezone.utc).isoformat()
+                rows.append({"msg": "observability transport evidence at or above 80%: charged_rows=569114/691200",
+                             "identity": {"timestamp": ts}})
+            if self.stall_age_s is not None:
+                ts = datetime.fromtimestamp(time.time() - self.stall_age_s, timezone.utc).isoformat()
+                rows.append({"msg": "server canonical metrics durable intake rejected permanently: "
+                                    "capacity_retry_giveup", "identity": {"timestamp": ts}})
+            return rows
         raise AssertionError(route)
 
     def post(self, route, body=None):
@@ -176,6 +183,11 @@ class DoctorTest(unittest.TestCase):
         self.assertIn("STALLED", self.card(FakeApi(stall_age_s=120)))
         self.assertIn("./kit restart", self.card(FakeApi(stall_age_s=120)))
         self.assertNotIn("STALLED", self.card(FakeApi(stall_age_s=3600)))
+
+    def test_evidence_budget_pressure_is_flagged_before_the_give_up(self):
+        text = self.card(FakeApi(pressure_age_s=60))
+        self.assertIn("UNDER PRESSURE (82% of the evidence budget)", text)
+        self.assertIn("STALLED", self.card(FakeApi(pressure_age_s=60, stall_age_s=30)))   # give-up wins
 
     def test_a_failing_section_degrades_to_one_line(self):
         api = FakeApi()

@@ -7,6 +7,7 @@ The card flags that and names the fix (./kit restart: the Server only, state kep
 on the host (./kit mcp --probe).
 """
 import os
+import re
 import time
 from datetime import datetime, timezone
 
@@ -14,6 +15,9 @@ import kit_operator
 from kitapi import Api, ApiError
 
 STALL_MARKERS = ("capacity_retry_giveup", "durable intake rejected")
+# The precursor: at 80% of the observability evidence budget, counter flushes already lag (seen on a Server up for two days).
+PRESSURE_MARKER = "observability transport evidence at or above"
+PRESSURE_RE = re.compile(r"charged_rows=(\d+)/(\d+)")
 STALL_WINDOW_S = 900
 
 
@@ -97,21 +101,30 @@ def operator(api):
     return [hint]
 
 
+def _age(row, now):
+    ts = (row.get("identity") or {}).get("timestamp", "")
+    try:
+        return now - datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0
+
+
 def metrics(api):
     rows = api.get("/api/workers/logs?num_records=400&reverse_order=true&log_level=WARN") or []
     now = time.time()
-    for r in rows:
+    recent = [r for r in rows if _age(r, now) <= STALL_WINDOW_S]
+    for r in recent:
+        if any(m in r.get("msg", "") for m in STALL_MARKERS):
+            return [f"STALLED: metrics intake gave up {int(_age(r, now) // 60)} min ago; counters and run readbacks "
+                    "will wait. Fix: ./kit restart (the Server only; state kept)"]
+    for r in recent:
         msg = r.get("msg", "")
-        if any(m in msg for m in STALL_MARKERS):
-            ts = (r.get("identity") or {}).get("timestamp", "")
-            try:
-                age = now - datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
-            except ValueError:
-                age = 0
-            if age <= STALL_WINDOW_S:
-                return [f"STALLED: metrics intake gave up {int(age // 60)} min ago; counters and run readbacks will "
-                        "wait. Fix: ./kit restart (the Server only; state kept)"]
-    return ["fresh (no metrics-intake give-ups in the last 15 min)"]
+        if PRESSURE_MARKER in msg:
+            used = PRESSURE_RE.search(msg)
+            share = f" ({int(used.group(1)) * 100 // int(used.group(2))}% of the evidence budget)" if used else ""
+            return [f"UNDER PRESSURE{share}: per-job counters lag, so run readbacks can wait minutes. Before a demo: "
+                    "./kit restart (the Server only; state kept)"]
+    return ["fresh (no metrics-intake pressure or give-ups in the last 15 min)"]
 
 
 def card(api):

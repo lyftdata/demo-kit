@@ -42,11 +42,11 @@ def section(fn, api):
 
 
 def licence(api):
+    from kit import licence_label   # the receipts' wording: an Enterprise evaluation never reads as plain Enterprise
     info = api.get("/api/license/show") or {}
     edition = ((info.get("product_edition") or {}).get("edition") or "community").lower()
     signed = bool(info.get("license_valid")) and edition != "community"
-    name = info.get("edition_name") or edition
-    lines = [f"{name}{'' if signed else ' (anonymous, no signed licence)'}"]
+    lines = [licence_label(edition, signed)]
     off = info.get("features_disabled") or []
     if off:
         lines.append("not in this edition: " + ", ".join(sorted(off)))
@@ -66,12 +66,19 @@ def deployments(api):
     deps = (api.get("/api/deployments") or {}).get("deployments", [])
     if not deps:
         return ["none yet (./kit run quickstart-local, or any ./kit run …)"]
-    wf = {w.get("id"): f"{w.get('name')}@{w.get('version')}"
-          for w in (api.get("/api/deployments/workflows") or {}).get("items", [])}
+    items = (api.get("/api/deployments/workflows") or {}).get("items", [])
+    wf = {w.get("id"): f"{w.get('name')}@{w.get('version')}" for w in items}
+    category = {w.get("id"): (w.get("labels") or {}).get("category") for w in items}
     out = []
     for d in sorted(deps, key=lambda d: d["id"]):
         totals = (api.get(f"/api/deployments/{d['id']}/status") or {}).get("totals") or {}
-        owner = "" if d["name"].startswith("kit-") else "  [not kit-owned: an overlay or your own]"
+        cat = category.get(d.get("workflow_id"))
+        if cat == "demo-overlay":
+            owner = "  [overlay: not part of the kit]"
+        elif d["name"].startswith("kit-") or cat in ("demo-kit", "quickstart"):
+            owner = ""
+        else:
+            owner = "  [not kit-owned: your own]"
         out.append(f"#{d['id']} {d['name']} ({wf.get(d.get('workflow_id'), '?')}): "
                    f"{totals.get('ready_assignments', '?')} ready, {totals.get('drifted_assignments', '?')} drift{owner}")
     return out

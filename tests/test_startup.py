@@ -65,10 +65,16 @@ class FakeApi:
             return [{"worker_id": "built-in-worker", "status": "Connected", "lifecycle_state": "running"}]
         if route == "/api/deployments":
             return {"deployments": [{"id": 3, "name": "kit-cd4-public", "workflow_id": 7},
-                                    {"id": 9, "name": "sentinel-overlay-cd4", "workflow_id": 8}]}
+                                    {"id": 9, "name": "sentinel-overlay-cd4", "workflow_id": 8},
+                                    {"id": 11, "name": "kit-ambient-firewall", "workflow_id": 10},
+                                    {"id": 12, "name": "my-pipeline", "workflow_id": 11}]}
         if route == "/api/deployments/workflows":
-            return {"items": [{"id": 7, "name": "kit-cd4-public", "version": 3},
-                              {"id": 8, "name": "sentinel-overlay-cd4", "version": 2}]}
+            return {"items": [{"id": 7, "name": "kit-cd4-public", "version": 3, "labels": {"category": "demo-kit"}},
+                              {"id": 8, "name": "sentinel-overlay-cd4", "version": 2,
+                               "labels": {"category": "demo-overlay"}},
+                              {"id": 10, "name": "kit-ambient-firewall", "version": 2,
+                               "labels": {"category": "demo-overlay"}},
+                              {"id": 11, "name": "my-pipeline", "version": 1}]}
         if route.endswith("/status"):
             return {"totals": {"ready_assignments": 14, "drifted_assignments": 0}}
         if route.startswith("/api/workers/logs"):
@@ -159,8 +165,10 @@ class DoctorTest(unittest.TestCase):
         self.assertIn("not in this edition: audit-logs, data-awareness", text)
         self.assertIn("Built-In Worker: Connected, running", text)
         self.assertIn("#3 kit-cd4-public (kit-cd4-public@3): 14 ready, 0 drift", text)
-        self.assertIn("#9 sentinel-overlay-cd4", text)
-        self.assertIn("not kit-owned", text)
+        self.assertIn("#9 sentinel-overlay-cd4 (sentinel-overlay-cd4@2): 14 ready, 0 drift  [overlay", text)
+        self.assertIn("#11 kit-ambient-firewall (kit-ambient-firewall@2): 14 ready, 0 drift  [overlay", text)
+        self.assertIn("#12 my-pipeline (my-pipeline@1): 14 ready, 0 drift  [not kit-owned", text)
+        self.assertIn("#3 kit-cd4-public (kit-cd4-public@3): 14 ready, 0 drift\n", text)
         self.assertIn("off. To enable: put OPENAI_API_KEY", text)
         self.assertIn("Metrics:\n  fresh", text)
 

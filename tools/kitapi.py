@@ -5,11 +5,11 @@ import pathlib
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 ORIGIN = os.environ.get("LYFTDATA_URL", "http://lyftdata:3000").rstrip("/")
 SECRETS = pathlib.Path("/kit/secrets")
-SAST = timezone(timedelta(hours=2))
 
 
 class ApiError(Exception):
@@ -24,8 +24,31 @@ class ApiError(Exception):
             return {}
 
 
-def now_sast():
-    return datetime.now(SAST).isoformat(timespec="seconds")
+def _kit_tz():
+    """The kit's time zone: TZ, which compose.yaml sets from KIT_TZ (UTC by default)."""
+    name = (os.environ.get("TZ") or "UTC").lstrip(":")
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise SystemExit(f"KIT_TZ={name!r} is not an IANA time zone name (for example UTC or Europe/London). "
+                         "Fix it in .env.") from None
+
+
+KIT_TZ = _kit_tz()
+
+
+def local_now():
+    return datetime.now(KIT_TZ)
+
+
+def now_iso():
+    """Receipt timestamps: ISO 8601 in KIT_TZ, with its offset."""
+    return local_now().isoformat(timespec="seconds")
+
+
+def run_stamp():
+    """Run ids and record-id prefixes: UTC, so they sort and never repeat across a daylight-saving change."""
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
 
 class Api:

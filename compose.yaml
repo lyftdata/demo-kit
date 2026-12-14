@@ -81,7 +81,7 @@ services:
       CONFIRMED_HTTP_PORT: ${CONFIRMED_HTTP_PORT:-3392}
       RECORD_STORE_PORT: ${RECORD_STORE_PORT:-3393}
       KIT_IMAGE_DIGEST: sha256:074217a9d8eb17046eeb3a3dbae42786479df06ffc5008e8d92485a3a814bbbc
-      TZ: Africa/Johannesburg
+      TZ: ${KIT_TZ:-UTC}
     volumes:
       - ./:/kit/repo:ro
       - ./secrets:/kit/secrets:ro

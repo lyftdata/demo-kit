@@ -3,7 +3,7 @@ import json
 import os
 import pathlib
 
-from kitapi import now_sast
+from kitapi import now_iso
 
 RUN = pathlib.Path("/kit/run")
 REPO = pathlib.Path("/kit/repo")
@@ -25,13 +25,13 @@ def write(run_id, command, generator, flow, destination, checks, summary_lines, 
     path = run_dir(run_id)
     first_failure = next((c["name"] for c in checks if not c["passed"]), None)
     checks_doc = {"passed": first_failure is None, "first_failure": first_failure, "assertions": checks}
-    command = dict(command, ended_sast=now_sast())
+    command = dict(command, ended_at=now_iso())
     docs = {"command.json": command, "generator.json": generator, "flow.json": flow,
             "destination.json": destination, "checks.json": checks_doc,
             **{f"{k}.json": v for k, v in extra.items()}}
     for name, doc in docs.items():
         (path / name).write_text(json.dumps(doc, indent=2) + "\n")
-    receipt = {"schema": "demo-receipt/v1", "run_id": run_id, "command": command, "generator": generator,
+    receipt = {"schema": "demo-receipt/v2", "run_id": run_id, "command": command, "generator": generator,
                "flow": flow, "destination": destination, "checks": checks_doc, **extra}
     (path / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
     verdict = "PASS" if first_failure is None else f"FAIL (first failure: {first_failure})"

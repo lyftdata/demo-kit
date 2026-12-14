@@ -366,7 +366,7 @@ cmd_run() {
       # E2: a Workflow on the edge Worker group, fired through a governed Trigger over MCP (needs ./kit edge up).
       umask 077; [ -f secrets/demo-viewer-password ] || rand > secrets/demo-viewer-password; umask 022
       tools edge-alerts-setup "$@" || die "edge-alerts setup failed."
-      local run_id="edge-alert-$(date +%Y%m%dT%H%M%S)"
+      local run_id="edge-alert-$(date -u +%Y%m%dT%H%M%SZ)"  # UTC, like the other run ids
       python3 -I scripts/mcp_drill.py "$run_id" high || die "The MCP drill failed."
       tools edge-alerts-readback --run-id "$run_id"
       ;;

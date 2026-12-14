@@ -309,14 +309,13 @@ def cmd_readback(args):
 
 def command_doc_e2(api, run_id):
     import os
-    from datetime import datetime
     from kit import licence_info, licence_label, product_version
-    from kitapi import SAST
+    from kitapi import now_iso
     edition, signed = licence_info(api)
     return {"scenario": "edge-alerts", "status": "ready", "status_label": "edge alert routing with a governed Trigger",
             "product_version": product_version(api), "image_digest": os.environ.get("KIT_IMAGE_DIGEST", "unknown"),
             "kit_revision": receipts.kit_revision(), "licence": licence_label(edition, signed),
-            "started_sast": datetime.now(SAST).isoformat(timespec="seconds"), "run_id": run_id}
+            "started_at": now_iso(), "run_id": run_id}
 
 
 def add_edge_alerts_commands(sub):

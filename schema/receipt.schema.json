@@ -1,15 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Demo kit run receipt (demo-receipt/v1)",
-  "description": "receipt.json combines command.json, generator.json, flow.json, destination.json and checks.json from the run directory. Counts are read back from Product and from each destination; a missing readback fails the run.",
+  "title": "Demo kit run receipt (demo-receipt/v2)",
+  "description": "receipt.json combines command.json, generator.json, flow.json, destination.json and checks.json from the run directory. Counts are read back from Product and from each destination; a missing readback fails the run. Timestamps are ISO 8601 in KIT_TZ (UTC by default) with its offset; run ids are UTC. v1 receipts used *_sast key names and a fixed +02:00 offset.",
   "type": "object",
   "required": ["schema", "run_id", "command", "generator", "flow", "destination", "checks"],
   "properties": {
-    "schema": {"const": "demo-receipt/v1"},
+    "schema": {"const": "demo-receipt/v2"},
     "run_id": {"type": "string"},
     "command": {
       "type": "object",
-      "required": ["scenario", "status", "status_label", "run_id", "product_version", "image_digest", "kit_revision", "licence", "started_sast", "ended_sast"],
+      "required": ["scenario", "status", "status_label", "run_id", "product_version", "image_digest", "kit_revision", "licence", "started_at", "ended_at"],
       "properties": {
         "image_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
         "licence": {"type": "string", "description": "Edition the run used. A non-Community+ licence is labelled 'Community+ fit not proven'."}
@@ -18,7 +18,7 @@
     "generator": {"type": "object", "required": ["event_count"]},
     "pause_to_alert": {
       "description": "cd4-public only: the feed-silence beat. One feed is paused until the silence monitor's alert for it reaches the mock webhook (proven), or the alert does not come or the live feed also alerts (failed).",
-      "type": "object", "required": ["status", "paused_feed", "live_feed", "silence_after", "paused_at_sast", "pause_to_alert_seconds", "alert"],
+      "type": "object", "required": ["status", "paused_feed", "live_feed", "silence_after", "paused_at", "pause_to_alert_seconds", "alert"],
       "properties": {"status": {"enum": ["proven", "failed"]}, "pause_to_alert_seconds": {"type": ["number", "null"]}}
     },
     "flow": {"type": "object", "required": ["deployment_id", "jobs", "source_count", "error_count"]},

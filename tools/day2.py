@@ -14,12 +14,11 @@ drops one valid and one drifted record (fixtures/day2/records.jsonl) and reads b
 import json
 import pathlib
 import sys
-from datetime import datetime
 
 import cd4_public
 import deploy
 import receipts
-from kitapi import SAST, Api, wait_for
+from kitapi import Api, run_stamp, wait_for
 
 WORKFLOW = "kit-contract-check-quarantine"
 REF = f"{WORKFLOW}@1"
@@ -215,7 +214,7 @@ def evaluate(gitops, rows, accepted, quarantine, stamp):
 def cmd_run(args):
     from runner import command_doc
     api = Api()
-    stamp = datetime.now(SAST).strftime("%Y%m%dT%H%M%S")
+    stamp = run_stamp()
     run_id = f"day2-gitops-quarantine-{stamp}"
     gitops = parse_gitops(sys.stdin.read()) if args.gitops_stdin else []
     command = command_doc(api, "day2-gitops-quarantine", {"run_id": run_id, "workflow": REF, "deployment": DEPLOYMENT,

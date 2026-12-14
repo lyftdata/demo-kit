@@ -19,12 +19,11 @@ import pathlib
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime
 
 import cd4_public
 import deploy
 import receipts
-from kitapi import SAST, Api
+from kitapi import Api, run_stamp
 
 WORKFLOW = "kit-confirmed-http-intake"
 DEPLOYMENT = "kit-confirmed-http"
@@ -294,7 +293,7 @@ def evaluate(rows, outcomes, listing, stamp):
 def cmd_run(_args):
     from runner import command_doc
     api = Api()
-    stamp = datetime.now(SAST).strftime("%Y%m%dT%H%M%S")
+    stamp = run_stamp()
     run_id = f"confirmed-http-{stamp}"
     command = command_doc(api, "confirmed-http", {"run_id": run_id, "workflow": WORKFLOW, "deployment": DEPLOYMENT,
                                                   "intake": f"{HOST_INTAKE}{PATH}", "record_store": STORE})

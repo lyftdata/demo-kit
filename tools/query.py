@@ -179,15 +179,14 @@ def add_query_command(sub):
 def cmd_run_archive_query(args):
     """Read a cd4-public run's archive back in place and prove it: partitions, exact id sets, class totals, the raw
     record, and the run's pause-to-alert. Writes a receipt under run/cd4-archive-query-<time>/."""
-    from datetime import datetime
 
-    from kitapi import SAST, Api
+    from kitapi import Api, run_stamp
     from runner import command_doc, manifest
     source = args.run_id or latest_run()
     if not source:
         raise SystemExit("No cd4-public run yet: ./kit run cd4-public")
     m = manifest("cd4-archive-query")
-    run_id = "cd4-archive-query-" + datetime.now(SAST).strftime("%Y%m%dT%H%M%S")
+    run_id = "cd4-archive-query-" + run_stamp()
     command = command_doc(Api(), "cd4-archive-query", {"run_id": run_id, "source_run": source,
                                                       "archive": f"s3://{ROOT}/"})
     files, rows = run_rows(source)

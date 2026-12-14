@@ -8,7 +8,7 @@ import sys
 
 sys.path.insert(0, "/kit/repo/tools")
 
-from kitapi import Api, now_sast  # noqa: E402
+from kitapi import Api, now_iso  # noqa: E402
 
 REPO = pathlib.Path("/kit/repo")
 RUN = pathlib.Path("/kit/run")
@@ -74,8 +74,8 @@ def cmd_bootstrap_receipt(args):
     api = Api()
     edition, signed = licence_info(api)
     receipt = {
-        "schema": "kit-bootstrap-receipt/v1",
-        "at_sast": now_sast(),
+        "schema": "kit-bootstrap-receipt/v2",
+        "at": now_iso(),
         "product_version": product_version(api),
         "image_digest": os.environ.get("KIT_IMAGE_DIGEST", "unknown"),
         "licence": licence_label(edition, signed),
@@ -111,7 +111,7 @@ def cmd_status(_args):
     bootstraps = sorted(RUN.glob("bootstrap-receipt*.json"))
     for bootstrap in bootstraps:
         doc = json.loads(bootstrap.read_text())
-        print(f"catalog bundle: {doc['bundle_id'][:48]}... imported {doc['at_sast']} "
+        print(f"catalog bundle: {doc['bundle_id'][:48]}... imported {doc['at']} "
               f"({'PASS' if doc['passed'] else 'FAIL'})")
     if not bootstraps:
         print("catalog bundles: not imported" + ("" if signed else " (needs a signed licence)"))

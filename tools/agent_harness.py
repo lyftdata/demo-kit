@@ -28,7 +28,7 @@ import sys
 import urllib.request
 from datetime import datetime, timezone
 
-from kitapi import Api, ApiError, now_sast
+from kitapi import Api, ApiError, now_iso
 
 JOB = "kit-latency-alerts"
 DROP = "/kit/input/agent-harness"
@@ -160,7 +160,7 @@ def cmd_stage(_args):
     events, warnings = captured(test_run(api, job))
     after = len(siem_rows())
     from kit import licence_info, licence_label
-    doc = {"schema": "kit-agent-harness-stage/v1", "at_sast": now_sast(),
+    doc = {"schema": "kit-agent-harness-stage/v2", "at": now_iso(),
            "licence": licence_label(*licence_info(api)),
            "fixture": {"path": FIXTURE, "sha256": hashlib.sha256(payload).hexdigest(), "seed": SEED,
                        "synthetic": True, **exp},
@@ -194,7 +194,7 @@ def cmd_verify(_args):
     ]
     api = Api()
     from kit import licence_info, licence_label
-    doc = {"schema": "kit-agent-harness-verify/v1", "at_sast": now_sast(),
+    doc = {"schema": "kit-agent-harness-verify/v2", "at": now_iso(),
            "licence": licence_label(*licence_info(api)), "readback": "http://mock-siem:8080/readback",
            "mock_siem_rows": len(rows), "expected_breaches": exp["breaches"], "checks": checks,
            "passed": all(c["passed"] for c in checks)}

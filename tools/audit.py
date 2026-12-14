@@ -14,10 +14,9 @@ links = records - 1 and 0 broken. It does not recompute hashes (the canonical ha
 """
 import json
 import re
-from datetime import datetime
 
 import receipts
-from kitapi import SAST, Api
+from kitapi import Api, now_iso, run_stamp
 
 PATTERN = re.compile(r"audit_chain sequence=(\d+) previous_hash=([0-9a-f]{64}) hash=([0-9a-f]{64}) level=(\S+) "
                      r"message=(.*)", re.S)
@@ -54,7 +53,7 @@ def check_links(chain):
 
 def cmd_audit(args):
     api = Api()
-    stamp = datetime.now(SAST).strftime("%Y%m%dT%H%M%S")
+    stamp = run_stamp()
     run_id = f"audit-chain-{stamp}"
     command = command_doc_safe(api, run_id)
     rows = api.get(f"/api/workers/logs?num_records={args.records}&reverse_order=true&log_level=TRACE") or []
@@ -96,7 +95,7 @@ def command_doc_safe(api, run_id):
     return {"scenario": "audit-chain", "status": "ready", "status_label": "audit chain export and link check",
             "product_version": product_version(api), "image_digest": os.environ.get("KIT_IMAGE_DIGEST", "unknown"),
             "kit_revision": receipts.kit_revision(), "licence": licence_label(edition, signed),
-            "started_sast": datetime.now(SAST).isoformat(timespec="seconds"), "run_id": run_id}
+            "started_at": now_iso(), "run_id": run_id}
 
 
 def add_audit_command(sub):

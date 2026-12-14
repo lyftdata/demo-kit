@@ -25,7 +25,6 @@ import json
 import pathlib
 import sys
 import time
-from datetime import datetime
 
 import agent_harness
 import cd4_public
@@ -33,7 +32,7 @@ import confirmed_http
 import day2
 import deploy
 import runner
-from kitapi import SAST, Api, ApiError, now_sast
+from kitapi import Api, ApiError, now_iso, run_stamp
 
 REPO = pathlib.Path("/kit/repo")
 RUN = pathlib.Path("/kit/run")
@@ -223,11 +222,11 @@ def cmd_gate(_args):
                              "not_run": "needs a signed licence (Workflows and the Catalog): ./kit activate"})
     passed = all(not r["failures"] for r in results)
     not_run = [r["manifest"] for r in results if r.get("not_run")]
-    doc = {"schema": "kit-entitlement-gate/v1", "at_sast": now_sast(), "licence": label,
+    doc = {"schema": "kit-entitlement-gate/v2", "at": now_iso(), "licence": label,
            "community_plus_fixture": "proven by this run" if label == "Community+" else COMMUNITY_PLUS_BLOCKER,
            "deny_list": {k: policy[k] for k in ("source_tag", "source_commit", "source_sha256")},
            "passed": passed, "complete": not not_run, "not_run": not_run, "results": results}
-    path = RUN / f"gate-{datetime.now(SAST).strftime('%Y%m%dT%H%M%S')}.json"
+    path = RUN / f"gate-{run_stamp()}.json"
     path.write_text(json.dumps(doc, indent=2) + "\n")
     scope = f" (partial: {', '.join(not_run)} not run without a signed licence)" if not_run else ""
     print(f"Entitlement gate: {'PASS' if passed else 'FAIL'}{scope} under licence: {label}")

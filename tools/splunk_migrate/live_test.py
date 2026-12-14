@@ -11,7 +11,7 @@ import pathlib
 import sys
 import urllib.request
 
-from kitapi import Api, now_sast
+from kitapi import Api, now_iso
 
 from splunk_migrate.conf_parser import load_splunk_etc
 from splunk_migrate.generator import GenerateOptions, build_job_spec
@@ -246,8 +246,8 @@ def cmd_test_run(args):
     passed = all(c["passed"] for c in all_checks)
 
     receipt = {
-        "schema": "kit-splunk-migrate-test-run/v1",
-        "at_sast": now_sast(),
+        "schema": "kit-splunk-migrate-test-run/v2",
+        "at": now_iso(),
         "product_version": ver,
         "image_digest": os.environ.get("KIT_IMAGE_DIGEST", "unknown"),
         "licence": lic_label,

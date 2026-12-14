@@ -8,13 +8,12 @@ import shutil
 import sys
 import time
 import urllib.request
-from datetime import datetime
 
 import cd4_public
 import deploy
 import panos_synth
 import receipts
-from kitapi import SAST, Api, now_sast
+from kitapi import Api, now_iso, run_stamp
 
 REPO = pathlib.Path("/kit/repo")
 FILE_STORE = pathlib.Path("/kit/file-store")   # the Product container's /tmp
@@ -35,7 +34,7 @@ def command_doc(api, scenario, extra):
             "product_version": product_version(api),
             "image_digest": os.environ.get("KIT_IMAGE_DIGEST", "unknown"),
             "kit_revision": receipts.kit_revision(), "licence": licence_label(edition, signed),
-            "started_sast": now_sast(), **extra}
+            "started_at": now_iso(), **extra}
 
 
 def log(msg):
@@ -65,7 +64,7 @@ def _rows_from(rel, offset):
 def cmd_run_quickstart(args):
     m = manifest("quickstart-local")
     api = Api()
-    run_id = "quickstart-local-" + datetime.now(SAST).strftime("%Y%m%dT%H%M%S")
+    run_id = "quickstart-local-" + run_stamp()
     command = command_doc(api, "quickstart-local", {"run_id": run_id, "workflow": m["workflow"]["ref"]})
     deploy.ensure_group(api)
     name = "kit-quickstart-local"
@@ -180,9 +179,9 @@ def cmd_prepare_cd4(_args):
     started = time.time()
     dep_id, plan, _ = deploy.create_plan_apply(api, name, ref)
     deploy.wait_ready(api, dep_id)
-    run_id = "cd4-public-" + datetime.now(SAST).strftime("%Y%m%dT%H%M%S")
+    run_id = "cd4-public-" + run_stamp()
     state = {"run_id": run_id, "workflow": ref, "deployment_id": dep_id, "jobs": deploy.job_names(plan),
-             "started_epoch": started, "started_sast": now_sast(), "webhook_offset": len(_webhook_rows()),
+             "started_epoch": started, "started_at": now_iso(), "webhook_offset": len(_webhook_rows()),
              "connector_scope_admission": plan.get("connector_scope_admission")}
     (receipts.run_dir(run_id) / "deploy.json").write_text(json.dumps(state, indent=2) + "\n")
     log(f"{ref} deployed as deployment {dep_id}; run {run_id}")
@@ -239,7 +238,7 @@ def cmd_feed_cd4(args):
     for i in range(0, len(phase1), 20):
         publish(phase1[i:i + 20])
         time.sleep(0.5)
-    schedule["paused_at_sast"], paused_epoch = now_sast(), time.time()
+    schedule["paused_at"], paused_epoch = now_iso(), time.time()
     log(f"pausing feed {paused_feed}; {live_feed} keeps sending one event a second")
     alert, alert_epoch, live_left = None, None, list(live_rest)
     deadline = time.time() + args.alert_timeout
@@ -249,16 +248,16 @@ def cmd_feed_cd4(args):
         found = [a for a in _silence_alerts(state["webhook_offset"]) if a["alert"].get("source") == paused_feed]
         if found and alert is None:
             alert, alert_epoch = found[0], time.time()
-            schedule["alert_observed_at_sast"] = now_sast()
+            schedule["alert_observed_at"] = now_iso()
             log(f"silence alert for {paused_feed} at the mock webhook after {alert_epoch - paused_epoch:.1f}s")
         if alert is not None and not live_left:
             break
         time.sleep(1)
     if live_left:
         publish(live_left)
-    schedule["live_feed_finished_sast"] = now_sast()
+    schedule["live_feed_finished_at"] = now_iso()
     early = [a for a in _silence_alerts(state["webhook_offset"]) if a["alert"].get("source") == live_feed]
-    schedule["resumed_at_sast"] = now_sast()
+    schedule["resumed_at"] = now_iso()
     log(f"resuming feed {paused_feed}: {len(paused_rest)} events")
     for i in range(0, len(paused_rest), 20):
         publish(paused_rest[i:i + 20])
@@ -332,7 +331,7 @@ def cmd_readback_cd4(args):
     command = command_doc(api, "cd4-public", {
         "run_id": run_id, "workflow": state["workflow"], "deployment_id": state["deployment_id"],
         "generator": {k: generator[k] for k in ("tool", "seed", "event_count", "corpus_sha256")}})
-    command["started_sast"] = state["started_sast"]
+    command["started_at"] = state["started_at"]
     deadline = time.time() + args.timeout
     previous, snap = None, None
     while time.time() < deadline:
@@ -428,7 +427,7 @@ def cmd_readback_cd4(args):
         f"{generated} generated = {retained} retained + {filtered_n} filtered; archive {len(archive)}; "
         f"mock SIEM {retained} ({protected} protected class 2004)",
         f"Reason codes: {', '.join(f'{k} {v}' for k, v in destination['reason_codes'].items())}",
-        f"Pause-to-alert: {pause['status']}: feed {pause['paused_feed']} paused {pause['paused_at_sast']}, "
+        f"Pause-to-alert: {pause['status']}: feed {pause['paused_feed']} paused {pause['paused_at']}, "
         f"silence alert at the mock webhook after {seconds} s (monitor threshold {pause['silence_after']})"],
         extra={"pause_to_alert": pause})
     sys.exit(0 if ok else 1)

@@ -35,15 +35,11 @@ CH_IN = {"worker-channel": {"worker-channel-name": "in"}}
 CH_OUT = {"worker-channel": {"worker-channel-name": "out"}}
 
 
-def _disposition_filter(name, description, pattern):
+def _disposition_filter(name, description, expression):
+    """One native filter on the classifier's disposition (nil-safe: an event without one never passes)."""
     return {
         "name": name, "description": description, "input": CH_IN,
-        "actions": [
-            {"script": {"description": "Expose the reduction disposition for the native filter.",
-                        "let": {"_kit_disposition": "reduction ~= nil and reduction.disposition or 'none'"}}},
-            {"filter": {"description": description, "how": {"patterns": {"_kit_disposition": pattern}}}},
-            {"remove": {"fields": ["_kit_disposition"]}},
-        ],
+        "actions": [{"filter": {"description": description, "how": {"expression": expression}}}],
         "output": CH_OUT,
     }
 
@@ -97,17 +93,17 @@ def kit_blueprints():
         "description": "Keeps protected classes and ATT&CK matches regardless of the reduction class.",
         "input": CH_IN,
         "actions": [
-            {"script": {"description": "Mark protected records.", "let": {
-                "_kit_protected": "class_uid == 2004 or (attacks ~= nil and #attacks > 0)"}}},
-            {"add": {"condition": "_kit_protected", "overwrite": True, "output-fields": {
-                "reduction.disposition": "retain", "reduction.reason_code": "protected_match"}}},
-            {"remove": {"fields": ["_kit_protected"]}},
+            {"add": {"description": "Detection findings and ATT&CK matches are always retained.",
+                     "condition": "class_uid == 2004 or (attacks ~= nil and #attacks > 0)", "overwrite": True,
+                     "output-fields": {"reduction.disposition": "retain", "reduction.reason_code": "protected_match"}}},
         ],
         "output": CH_OUT,
     }
-    retain = _disposition_filter("kit-retain-filter", "Keep retained events.", "^retain$")
+    retain = _disposition_filter("kit-retain-filter", "Keep retained events.",
+                                 "reduction ~= nil and reduction.disposition == 'retain'")
     nonretain = _disposition_filter("kit-nonretain-filter", "Keep filter and aggregate candidates for accounting.",
-                                    "^(filter|aggregate)$")
+                                    "reduction ~= nil and (reduction.disposition == 'filter' "
+                                    "or reduction.disposition == 'aggregate')")
     siem = {
         "name": "kit-mock-siem-sink",
         "description": "Delivers retained OCSF events as acknowledged NDJSON to the mock SIEM (generic HTTP).",

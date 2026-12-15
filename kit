@@ -196,10 +196,11 @@ login() {
 }
 
 # 0 = signed licence, 1 = none. Any other status (a bad KIT_TZ, a tools failure) stops the command here instead of
-# reading as "unlicensed".
+# reading as "unlicensed". The probe gets its own empty stdin: `compose run -T` still attaches stdin, so it would
+# otherwise consume a licence or token piped into ./kit activate before activation reads it.
 licensed() {
   local rc=0
-  tools licence --quiet || rc=$?
+  tools licence --quiet </dev/null || rc=$?
   [ "$rc" -le 1 ] || exit "$rc"
   return "$rc"
 }
